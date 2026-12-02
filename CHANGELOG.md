@@ -1,5 +1,12 @@
 # Changelog
 
+## unslop-kit v0.14.0 - 2026-12-02
+
+### Added
+
+- Ordinary chat replies can place Agent pushback and Tradeoffs below the TL;DR.
+  Design and recommendation replies check for objections that could change the decision before sending.
+
 ## peer-chat v0.16.0 - 2026-11-26
 
 ### Fixed

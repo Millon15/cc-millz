@@ -363,7 +363,7 @@
     },
     {
       "name": "unslop-kit",
-      "version": "0.13.0",
+      "version": "0.14.0",
       "included": [
         {
           "source": "skills/human-brief/SKILL.md",

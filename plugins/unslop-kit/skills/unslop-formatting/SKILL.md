@@ -5,6 +5,7 @@ description: >
   writing-style: pass 1 `unslop-kit:unslop` cuts the AI tells from the wording, pass 2
   `review:writing-style` pins every claim to an exact reference and a flat verdict,
   pass 3 lays the reply out as figure-paragraphs (English Check first, TL;DR, then
+  Agent pushback and Tradeoffs when they have content, then
   per paragraph: emoji claim line, two sentences of prose, a captioned
   hand-drawn ASCII visual, a small numeric table when numbers cluster, a
   blockquote receipt ledger, `---` between paragraphs, every line hard-wrapped
@@ -43,7 +44,7 @@ Fallback, ONLY when `review:writing-style` is absent from the skill list (review
 ## Pass 3: layout, the figure-paragraph skeleton
 
 1. English Check block first, verbatim, when an English Coach rule is active. unslop never rewrites it.
-2. TL;DR: one bold lead-in and one to three sentences, conclusion first. Details after, never before.
+2. TL;DR: one bold lead-in and one to three sentences, conclusion first. Details after, never before. Agent pushback, then Tradeoffs, sit directly below it when "Agent pushback and tradeoffs" below calls for them.
 3. Body as figure-paragraphs separated by `---`. Each paragraph, in this order:
    - Claim line: one emoji glyph, bold, ends in a period. States the paragraph's claim or verdict.
    - Prose: at most two sentences.
@@ -59,6 +60,17 @@ Fallback, ONLY when `review:writing-style` is absent from the skill list (review
 10. A closing recap only when the reply runs past roughly forty lines and the reader has lost the TL;DR.
 
 Concise, no filler: what `essentials:concise-writing` says.
+
+### Agent pushback and tradeoffs
+
+On a design or recommendation turn, before sending, ask: what specific objection could change the decision? The check is mandatory; the headings are not. A status, lookup or done report gets neither heading.
+
+- `**Agent pushback.**` directly below the TL;DR, when such an objection exists: the premise or plan you challenge, what goes wrong with a ref, what to change or check before proceeding. An objection already in the draft body moves up here. No objection: no heading and no "none" line.
+- `**Tradeoffs.**` after Agent pushback, only when an option carries a distinct cost that could affect the choice: what the chosen option costs, what the rejected one costs. A point that fits both goes under Agent pushback and is stated once.
+
+At most 3 lines each. Both are bold lead-ins outside the figure-paragraph rule: no emoji, caption, visual, ledger or `---` of their own.
+
+A design the user agreed to gets built as agreed. After that an objection returns only on new evidence that invalidates the decision, flagged before acting.
 
 ### Drawing the visual
 
@@ -133,6 +145,7 @@ Chat replies get all three passes. A reply the user asked to shape with `unslop-
 - `Skill(skill="review:writing-style")` is visible in this context window, or review@umputun-cc-thingz is genuinely not installed and you said so once.
 - English block first and untouched.
 - TL;DR before details.
+- On a design or recommendation turn, the objection check ran: what specific objection could change the decision? If one exists, Agent pushback sits directly below the TL;DR; Tradeoffs after it, only with a distinct cost; neither heading is empty or reads "none".
 - Zero em dashes, zero chatbot closers.
 - Every body paragraph is a figure-paragraph: emoji claim line, ≤2 sentences of prose, ≤1 small numeric table, ≥1 caption-above-visual pair, a 2-7 line `>` ledger, `---` after it.
 - The ledger is plain `>` lines: no bar glyph typed inside a blockquote, no nested `> >`; `▌` stays legal in a bar visual.

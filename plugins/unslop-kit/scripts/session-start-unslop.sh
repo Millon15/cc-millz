@@ -102,7 +102,8 @@ It is a Russian doll: pass 1 \`unslop-kit:unslop\` cuts the AI tells from the wo
 pass 2 \`review:writing-style\` pins every claim to an exact reference
 (path:line, PR #n, commit, link) and a flat verdict, pass 3 \`unslop-formatting\`
 lays the reply out as figure-paragraphs (English Check block first and
-untouched, TL;DR, then per paragraph: one emoji bold claim line, at most two
+untouched, TL;DR, then Agent pushback and Tradeoffs when they have content,
+then per paragraph: one emoji bold claim line, at most two
 prose sentences, at most one small numeric table, at least one italic caption
 ABOVE a hand-drawn ASCII visual (branch rail, state rail, sequence rail, box
 map, bar or edge list; never mermaid source, the TUI shows it as text), a 2-7
