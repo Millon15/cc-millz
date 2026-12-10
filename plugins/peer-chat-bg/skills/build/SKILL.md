@@ -99,6 +99,9 @@ until its owner accepts it.
 - Own files only. A breaking seam change is a `🎯` first and gets the affected owner's `accepted:`
   before any dependent edit; unrelated work continues meanwhile.
 - Self-check each lane with what the project has: typecheck, lint, the unit tests on its files.
+- A suite that starts a browser or another GUI app runs on the unsandboxed side. Under an OS sandbox
+  (Codex seatbelt) every such launch aborts and pops a crash dialog on the user's screen, and its red
+  run says nothing about the code: a sandboxed agent hands that suite to the other side.
 - Freeze a review target: the integrator commits it when the user's instructions and the project's
   policy allow a commit now. Otherwise use the engine's `target --output <fresh ignored path>`.
   Repeat `--path <repo-relative path>` to scope the manifest to literal files or directories.

@@ -1,5 +1,18 @@
 # Changelog
 
+## peer-chat v0.16.1 - 2026-12-10
+
+### Fixed
+
+- `build` Phase 2: a suite that starts a browser or another GUI app runs on the unsandboxed side. Under the
+  Codex seatbelt every such launch aborts with an on-screen crash dialog, so a sandboxed agent hands that suite over.
+
+## peer-chat-bg v0.5.2 - 2026-12-10
+
+### Fixed
+
+- `build` Phase 2 carries the same browser and GUI suite rule as `peer-chat` v0.16.1.
+
 ## skill-eval v0.1.0 - 2026-12-10
 
 ### Added
