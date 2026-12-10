@@ -1,0 +1,9 @@
+{
+  "name": "skill-eval",
+  "description": "A UserPromptSubmit hook that makes the agent check its skills before every prompt and load each relevant one in full. One plugin for Claude Code and Codex: Claude is told to call Skill(<name>) in one batch, Codex to read each SKILL.md at its listed path. text/rule.md carries the same instruction for agents with no per-prompt hook (Cursor, OpenCode, Antigravity), printed by `prompt-submit-skill-eval.sh rule`. Static hook: no stdin, no file reads beyond its own text, no network.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Millon15"
+  },
+  "license": "MIT"
+}

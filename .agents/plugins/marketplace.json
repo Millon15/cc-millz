@@ -137,6 +137,17 @@
         "authentication": "ON_INSTALL"
       },
       "category": "Productivity"
+    },
+    {
+      "name": "skill-eval",
+      "source": {
+        "source": "local",
+        "path": "./plugins/skill-eval"
+      },
+      "policy": {
+        "installation": "AVAILABLE"
+      },
+      "category": "Developer Tools"
     }
   ]
 }

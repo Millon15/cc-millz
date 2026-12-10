@@ -108,6 +108,11 @@
       "name": "voice-call",
       "source": "./plugins/voice-call",
       "description": "Full-duplex voice companion pinned by hotkey to one Claude Code pane: OpenAI GPT-Live (Realtime fallback) summarizes each turn, answers from the full transcript and forwards spoken instructions to Claude. Requires agterm (macOS), headphones, uv and an OpenAI key."
+    },
+    {
+      "name": "skill-eval",
+      "source": "./plugins/skill-eval",
+      "description": "A UserPromptSubmit hook that makes the agent check its skills before every prompt and load each relevant one in full: Skill(<name>) in Claude Code, a full SKILL.md read in Codex, and text/rule.md for agents with no prompt hook. Static, no network."
     }
   ]
 }

@@ -1,0 +1,16 @@
+{
+  "name": "skill-eval",
+  "version": "0.1.0",
+  "description": "A UserPromptSubmit hook that makes Codex check its skills before every prompt and read each relevant SKILL.md in full at its listed path. The Claude Code twin of the same plugin calls Skill(<name>) instead. Static hook: no stdin, no file reads beyond its own text, no network. Codex asks once to trust the hook.",
+  "author": {
+    "name": "Millon15"
+  },
+  "license": "MIT",
+  "hooks": "./hooks/codex-hooks.json",
+  "interface": {
+    "displayName": "skill-eval",
+    "shortDescription": "Check the skills before every prompt and read each relevant one in full",
+    "developerName": "Millon15",
+    "category": "Developer Tools"
+  }
+}

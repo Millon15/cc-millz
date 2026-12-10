@@ -1,5 +1,13 @@
 # Changelog
 
+## skill-eval v0.1.0 - 2026-12-10
+
+### Added
+
+- New plugin: a UserPromptSubmit hook for Claude Code and Codex that makes the agent check its skills before every
+  prompt and load each relevant one in full. `scripts/prompt-submit-skill-eval.sh <claude|codex|rule>` prints the
+  wording for each agent; `rule` prints `text/rule.md` for agents with no per-prompt hook.
+
 ## agterm-lanes v0.4.0 - 2026-12-10
 
 ### Added

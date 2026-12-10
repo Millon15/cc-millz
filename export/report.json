@@ -323,6 +323,13 @@
       "note": "No portable skills; no package emitted. Hooks and registered agents are not exported."
     },
     {
+      "name": "skill-eval",
+      "version": "0.1.0",
+      "included": [],
+      "skipped": [],
+      "note": "No portable skills; no package emitted. Hooks and registered agents are not exported."
+    },
+    {
       "name": "statusline",
       "version": "0.2.1",
       "included": [],
