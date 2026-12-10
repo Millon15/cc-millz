@@ -1,7 +1,7 @@
 {
   "name": "agterm-lanes",
-  "description": "Turn every agterm pane running Claude Code into a self-labelling lane — the session names itself from Claude's own title, picks a role emoji, pane tint and name colour, and re-pins itself so a reboot reattaches the conversation instead of opening a bare shell.",
-  "version": "0.3.0",
+  "description": "Turn every agterm pane running Claude Code into a self-labelling lane: the session names itself from Claude's own title, picks a role emoji, pane tint and name colour, and arms its pane so a reboot brings the Claude/Codex pair back instead of two bare shells.",
+  "version": "0.4.0",
   "author": {
     "name": "Millon15"
   }

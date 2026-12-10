@@ -61,7 +61,7 @@ calls() {
 
 @test "agterm-lanes ships no status hook" {
 	run jq -r '[.hooks | keys[]] | join(" ")' "$HOOKS"
-	[ "$output" = "PreToolUse SessionStart Stop" ]
+	[ "$output" = "PreToolUse SessionEnd SessionStart Stop" ]
 	run jq -r '[.hooks[][].hooks[].command | select(test("status"))] | length' "$HOOKS"
 	[ "$output" = "0" ]
 	[ ! -e "$REPO_ROOT/plugins/agterm-lanes/scripts/agterm-status.sh" ]

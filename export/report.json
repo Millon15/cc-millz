@@ -3,7 +3,7 @@
   "packages": [
     {
       "name": "agterm-lanes",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "included": [],
       "skipped": [],
       "note": "No portable skills; no package emitted. Hooks and registered agents are not exported."

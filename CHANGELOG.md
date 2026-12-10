@@ -1,5 +1,19 @@
 # Changelog
 
+## agterm-lanes v0.4.0 - 2026-12-10
+
+### Added
+
+- `agterm-pair.sh` arms each Claude or Codex pane in `~/.local/state/agterm-lanes/pairs/<session>.json` with its
+  live session id, cwd and resume command. `resurrect`, run from agterm's `on app.launched` hook, restarts every
+  armed pane that came back as a plain shell after a reboot, and lists the panes it cannot prove.
+- A Claude `SessionEnd` hook disarms a pane on `/exit`, `/clear` or logout.
+
+### Removed
+
+- `agterm-pin-resume.sh`: restore pins never fire in Live sessions mode, and a sticky pin outlived the pane it
+  was written for.
+
 ## unslop-kit v0.14.0 - 2026-12-02
 
 ### Added
