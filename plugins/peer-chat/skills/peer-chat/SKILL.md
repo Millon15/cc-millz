@@ -383,6 +383,9 @@ whose file was rewritten, can only be repaired by its recipient with
 For an ambiguous send keep `uncertain`. Only actual proof of non-delivery permits a sender's
 `observe --event failed`; a cancelled unsent draft uses `cancelled`, both with the sender's
 actor ID and nonempty evidence. A timeout alone proves neither failure nor cancellation.
+The bound recipient, at the generation the message was claimed for, may record `failed` with its own
+actor ID and evidence on an `uncertain` message it never received, but only one that left no
+dispositions, new asks or timers; a message with any of those stays `uncertain`.
 To reconcile an uncertain send, inspect the peer pane without typing. A capture showing the
 complete stamped message in the peer's transcript, beyond its composer, permits the sender's
 `observe --event submit_sent --actor-id <own identity> --evidence <capture>`; it records the

@@ -1,5 +1,19 @@
 # Changelog
 
+## peer-chat v0.17.0 - 2026-12-10
+
+### Added
+
+- `peer-chat-state.py observe --event failed` now also accepts the bound recipient, at the generation the message
+  was claimed for, with evidence: it closes an `uncertain` message that never reached the recipient and left no
+  dispositions, new asks or timers. A message with any of those still refuses, and the sender's path is unchanged.
+
+## peer-chat-bg v0.5.3 - 2026-12-10
+
+### Changed
+
+- Ships the shared state module from `peer-chat` v0.17.0; `peer-chat-bg.py` still records `failed` for the sender only.
+
 ## peer-chat v0.16.1 - 2026-12-10
 
 ### Fixed

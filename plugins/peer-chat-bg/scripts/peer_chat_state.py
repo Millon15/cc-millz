@@ -791,14 +791,28 @@ def observe(
     now=None,
 ) -> dict:
     with store.mutate() as state:
-        return observe_in(
+        proof, publish = staged_evidence(state, evidence, store.path.parent)
+        result = observe_in(
             state,
             message(state, message_id),
             event,
-            evidence_record(state, evidence, store.path.parent),
+            proof,
             actor,
             now or now_utc(),
         )
+        publish()
+        return result
+
+
+def staged_evidence(state: dict, value: Path | str | None, topic: Path):
+    """The proof record now, its write-once copy only after the receipt is accepted, so a refusal stores nothing."""
+    if value is None:
+        return None, lambda: None
+    repo = Path(state["repo"]).resolve()
+    source, data = read_evidence(repo, value)
+    digest = sha256_bytes(data)
+    proof = {"path": str(Path(topic).resolve() / EVIDENCE_DIR / digest), "source": str(source), "sha256": digest}
+    return proof, lambda: stored_evidence(repo, topic, source, data)
 
 
 def evidence_record(state: dict, value: Path | str | None, topic: Path) -> dict | None:
@@ -932,10 +946,14 @@ def observe_in(
         proof or event not in PEER_EVENTS,
         f"{event} needs peer evidence, never a keystroke receipt",
     )
-    require_actor(state, record, event, actor)
+    disowned = recipient_disowns(state, record, event, actor)
+    if not disowned:
+        require_actor(state, record, event, actor)
     replay = replayed_event(record, event, actor, proof)
     if replay:
         return replay
+    if disowned:
+        return record_recipient_failure(record, proof, actor, moment)
     late = event in SUBMIT_EVENTS and record["state"] in PEER_EVENTS
     allowed = TRANSITIONS[state["transport"]].get(record["state"], set())
     require(
@@ -959,6 +977,42 @@ def require_actor(state: dict, record: dict, event: str, actor: str | None) -> N
         return
     bound = state["participants"][role]
     require(bound and bound["agent_id"] == actor, f"receipt actor is not the {role} peer")
+
+
+def recipient_disowns(state: dict, record: dict, event: str, actor: str | None) -> bool:
+    """The recipient the message was claimed for, still bound at the same generation, says it never arrived."""
+    binding = record.get("recipient_binding") or {}
+    bound = state["participants"][record["recipient"]] or {}
+    return (
+        event == "failed"
+        and actor is not None
+        and actor == binding.get("agent_id") == bound.get("agent_id")
+        and binding.get("generation") == bound.get("generation")
+    )
+
+
+def record_recipient_failure(record: dict, proof: dict | None, actor: str, moment: datetime) -> dict:
+    """Only an uncertain message that changed nothing: no rollback of dispositions, asks or timers."""
+    require(proof, "a recipient's failed needs evidence of what it observed")
+    require(
+        record["state"] == "uncertain",
+        f"the recipient may record failed only on an uncertain message, not {record['state']}",
+    )
+    effects = [
+        name
+        for name, present in (
+            ("dispositions", message_dispositions(record)),
+            ("new asks", record["new_asks"]),
+            ("budgets", record["budgets"]),
+        )
+        if present
+    ]
+    require(not effects, f"the message left ledger effects ({', '.join(effects)}); a recipient failed cannot undo them")
+    record["state"] = "failed"
+    record["events"].append(
+        {"event": "failed", "at": stamp(moment), "actor": actor, "evidence": proof, "via": "recipient"}
+    )
+    return {**record, "replayed": False}
 
 
 def replayed_event(

@@ -550,6 +550,64 @@ class MessageAndTimerTests(StateCase):
         self.assertEqual(ps.next_wake(self.store, 300, now=at(0)), ps.stamp(at(5)))
         self.assertEqual(ps.next_wake(self.store, 300, now=at(18)), ps.stamp(at(20)))
 
+    def uncertain(self, sender, lines, key):
+        prepared = self.deliver(sender, lines, key)
+        ps.observe(self.store, prepared["message_id"], "uncertain")
+        return prepared["message_id"]
+
+    def receipt(self, name, text):
+        path = self.repo / f"{name}.txt"
+        path.write_text(text)
+        return path
+
+    def test_recipient_records_failed_on_an_uncertain_message_that_changed_nothing(self):
+        message_id = self.uncertain("left", ["hi"], "k")
+        proof = self.receipt("not-seen", "the right pane never showed this message\n")
+        result = ps.observe(self.store, message_id, "failed", evidence=proof, actor="child-id")
+        self.assertEqual((result["state"], result["events"][-1]["via"]), ("failed", "recipient"))
+        self.assertEqual(ps.status(self.store)["unresolved_messages"], [])
+        replay = ps.observe(self.store, message_id, "failed", evidence=proof, actor="child-id")
+        self.assertTrue(replay["replayed"])
+
+    def test_recipient_failed_is_refused_once_the_message_took_effect(self):
+        asked = self.uncertain("left", ["🔎 a.py:1", "❓ which one?"], "ask")
+        with self.assertRaisesRegex(ps.StateError, r"ledger effects \(new asks\)"):
+            ps.observe(self.store, asked, "failed", evidence=self.receipt("a", "not seen\n"), actor="child-id")
+        self.deliver("right", ["#left-001 deferred(later)", "🔎 b.py:2", "❓ and this?"], "right-ask")
+        disposed = self.uncertain("left", ["#right-001 answered: yes"], "reply")
+        with self.assertRaisesRegex(ps.StateError, r"ledger effects \(dispositions\)"):
+            ps.observe(self.store, disposed, "failed", evidence=self.receipt("b", "not seen either\n"), actor="child-id")
+        messages = self.store.read()["messages"]
+        self.assertEqual((messages[asked]["state"], messages[disposed]["state"]), ("uncertain", "uncertain"))
+
+    def test_recipient_failed_needs_evidence_and_an_uncertain_message(self):
+        message_id = self.uncertain("left", ["hi"], "k")
+        with self.assertRaisesRegex(ps.StateError, "needs evidence"):
+            ps.observe(self.store, message_id, "failed", actor="child-id")
+        answered = self.deliver("left", ["hello"], "k2")
+        reply = self.receipt("reply", "reply\n")
+        ps.observe(self.store, answered["message_id"], "answered", evidence=reply, actor="child-id")
+        with self.assertRaisesRegex(ps.StateError, "only on an uncertain message"):
+            ps.observe(self.store, answered["message_id"], "failed", evidence=self.receipt("x", "x\n"), actor="child-id")
+
+    def test_sender_and_stranger_failed_paths_are_unchanged(self):
+        message_id = self.uncertain("left", ["hi"], "k")
+        proof = self.receipt("sender", "sender has no proof of non-delivery\n")
+        before = self.store.path.read_bytes()
+        with self.assertRaisesRegex(ps.StateError, "contradicts a prior receipt"):
+            ps.observe(self.store, message_id, "failed", evidence=proof, actor="parent-id")
+        with self.assertRaisesRegex(ps.StateError, "not the left peer"):
+            ps.observe(self.store, message_id, "failed", evidence=proof, actor="stranger-id")
+        self.assertEqual(self.store.path.read_bytes(), before)
+        self.assertFalse((self.store.path.parent / ps.EVIDENCE_DIR).exists())
+
+    def test_a_rebound_recipient_cannot_disown_a_message_claimed_for_another_generation(self):
+        message_id = self.uncertain("left", ["hi"], "k")
+        with self.store.mutate() as state:
+            state["participants"]["right"]["generation"] = 2
+        with self.assertRaisesRegex(ps.StateError, "not the left peer"):
+            ps.observe(self.store, message_id, "failed", evidence=self.receipt("n", "new pane\n"), actor="child-id")
+
 
 class StoreTests(StateCase):
     def test_lock_is_released_outside_mutate(self):
