@@ -1,5 +1,23 @@
 # Changelog
 
+## peer-chat v0.18.0 - 2026-12-12
+
+### Added
+
+- `peer-chat-state.py observe --event superseded --by <later id>`: the sender closes an in-flight message the
+  recipient never acknowledged once a later message to the same recipient holds an `acknowledged` or `answered`
+  receipt, so finalize no longer waits on it. Evidence is required; an unsubmitted message loses its undelivered
+  asks, a submitted one keeps its dispositions and asks.
+- The state module owns the event list each front-end accepts (`OBSERVABLE`), so a new terminal event reaches both.
+
+## peer-chat-bg v0.6.0 - 2026-12-12
+
+### Changed
+
+- `peer-chat-bg.py receipt` leaves the actor rules to the shared state module: the bound recipient can now record
+  `failed` on an uncertain message it never received, as in `peer-chat`, and the sender can record `superseded`
+  with `--by`.
+
 ## peer-chat v0.17.0 - 2026-12-10
 
 ### Added

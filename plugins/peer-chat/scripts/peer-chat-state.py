@@ -16,7 +16,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from peer_chat_core import now_utc, repo_root, stamp
 from peer_chat_state import (
-    CLOSED, EVIDENCE_DIR, PEER_EVENTS, TERMINAL_MESSAGES, StateError, Store, begin, due, evidence_record,
+    CLOSED, EVIDENCE_DIR, OBSERVABLE, PEER_EVENTS, TERMINAL_MESSAGES, StateError, Store, begin, due, evidence_record,
     require_hidden_from_git,
     finish, next_wake, nudge_submitted, observe, proof_of, relocate, release, status, unresolved_timers, withdraw,
 )
@@ -61,7 +61,8 @@ def parser() -> argparse.ArgumentParser:
     command.add_argument("--evidence", type=Path, required=True)
     command = commands.add_parser("observe")
     command.add_argument("--message-id", required=True)
-    command.add_argument("--event", choices=("submit_sent", "acknowledged", "answered", "failed", "cancelled", "uncertain"), required=True)
+    command.add_argument("--event", choices=OBSERVABLE["agterm"], required=True)
+    command.add_argument("--by", help="superseded only: the later message the recipient acknowledged or answered")
     command.add_argument("--evidence", type=Path, required=True)
     command.add_argument("--actor-id", required=True)
     command = commands.add_parser("relocate")
@@ -341,7 +342,8 @@ def run(args: argparse.Namespace, store: Store):
                         evidence=args.evidence)
     if args.command == "withdraw":
         return withdraw(store, args.ask_id, actor=args.actor_id, reason=args.reason, evidence=args.evidence)
-    return observe(store, args.message_id, args.event, evidence=args.evidence, actor=args.actor_id)
+    return observe(store, args.message_id, args.event, evidence=args.evidence, actor=args.actor_id,
+                   by=args.by)
 
 
 def main() -> int:

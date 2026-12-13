@@ -608,6 +608,72 @@ class MessageAndTimerTests(StateCase):
         with self.assertRaisesRegex(ps.StateError, "not the left peer"):
             ps.observe(self.store, message_id, "failed", evidence=self.receipt("n", "new pane\n"), actor="child-id")
 
+    def answered_later(self, key="later"):
+        later = self.deliver("left", ["hello again"], key)
+        ps.observe(self.store, later["message_id"], "answered", evidence=self.receipt(key, "reply\n"), actor="child-id")
+        return later["message_id"]
+
+    def test_sender_supersedes_a_submitted_message_once_a_later_one_was_answered(self):
+        first = self.deliver("left", ["hi"], "first")["message_id"]
+        later = self.answered_later()
+        self.assertEqual(ps.status(self.store)["unresolved_messages"], [first])
+        proof = self.receipt("superseded", "the later message got an answer\n")
+        result = ps.observe(self.store, first, "superseded", evidence=proof, actor="parent-id", by=later)
+        self.assertEqual((result["state"], result["events"][-1]["by"]), ("superseded", later))
+        self.assertEqual(ps.status(self.store)["unresolved_messages"], [])
+        replay = ps.observe(self.store, first, "superseded", evidence=proof, actor="parent-id", by=later)
+        self.assertTrue(replay["replayed"])
+        with self.assertRaisesRegex(ps.StateError, "differs from the recorded one"):
+            ps.observe(self.store, first, "superseded", evidence=self.receipt("other", "other\n"), actor="parent-id", by=later)
+
+    def test_an_uncertain_message_is_superseded_by_a_later_one_answered_first(self):
+        first = self.deliver("left", ["🔎 a.py:1", "❓ which one?"], "first")["message_id"]
+        later = self.answered_later()
+        ps.observe(self.store, first, "uncertain")
+        proof = self.receipt("superseded", "the later message got an answer\n")
+        result = ps.observe(self.store, first, "superseded", evidence=proof, actor="parent-id", by=later)
+        self.assertEqual(result["state"], "superseded")
+        self.assertEqual([ask["id"] for ask in self.store.read()["asks"]], ["left-001"])
+
+    def test_superseding_a_message_never_submitted_drops_its_undelivered_asks(self):
+        prepared = ps.prepare_message(self.store, sender="left", lines=["🔎 a.py:1", "❓ which?"], key="first",
+                                      budgets=None, width=0, now=at(0))
+        ps.claim_delivery(self.store, prepared["message_id"], now=at(0))
+        ps.observe(self.store, prepared["message_id"], "pasted", now=at(0))
+        later = self.answered_later()
+        proof = self.receipt("superseded", "the later message got an answer\n")
+        ps.observe(self.store, prepared["message_id"], "superseded", evidence=proof, actor="parent-id", by=later)
+        self.assertEqual(self.store.read()["asks"], [])
+
+    def test_superseded_needs_a_later_message_the_recipient_received(self):
+        first = self.deliver("left", ["hi"], "first")["message_id"]
+        silent = self.deliver("left", ["no reply yet"], "silent")["message_id"]
+        reply = self.deliver("right", ["from the other side"], "reply")["message_id"]
+        proof = self.receipt("superseded", "claim\n")
+        before = self.store.path.read_bytes()
+        for by, reason in ((silent, "acknowledged or answered"), (first, "later message"),
+                           (reply, "same sender and recipient")):
+            with self.assertRaisesRegex(ps.StateError, reason):
+                ps.observe(self.store, first, "superseded", evidence=proof, actor="parent-id", by=by)
+        self.assertEqual(self.store.path.read_bytes(), before)
+
+    def test_only_the_sender_supersedes_with_evidence_and_only_superseded_takes_by(self):
+        first = self.deliver("left", ["hi"], "first")["message_id"]
+        later = self.answered_later()
+        proof = self.receipt("superseded", "claim\n")
+        before = self.store.path.read_bytes()
+        with self.assertRaisesRegex(ps.StateError, "not the left peer"):
+            ps.observe(self.store, first, "superseded", evidence=proof, actor="child-id", by=later)
+        with self.assertRaisesRegex(ps.StateError, "actor id and evidence"):
+            ps.observe(self.store, first, "superseded", actor="parent-id", by=later)
+        with self.assertRaisesRegex(ps.StateError, "takes --by"):
+            ps.observe(self.store, first, "superseded", evidence=proof, actor="parent-id")
+        with self.assertRaisesRegex(ps.StateError, "takes --by"):
+            ps.observe(self.store, first, "uncertain", by=later)
+        with self.assertRaisesRegex(ps.StateError, "only an in-flight message"):
+            ps.observe(self.store, later, "superseded", evidence=proof, actor="parent-id", by=first)
+        self.assertEqual(self.store.path.read_bytes(), before)
+
 
 class StoreTests(StateCase):
     def test_lock_is_released_outside_mutate(self):

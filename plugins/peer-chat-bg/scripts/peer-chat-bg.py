@@ -32,15 +32,7 @@ import peer_chat_state as ps
 ROLES = ("left", "right")
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,59}\Z")
 TERMINAL = set(ps.TERMINAL_MESSAGES)
-RECEIPT_STATES = (
-    "dispatching",
-    "submitted",
-    "uncertain",
-    "acknowledged",
-    "answered",
-    "failed",
-    "cancelled",
-)
+RECEIPT_STATES = ps.OBSERVABLE["bg"]
 PROFILE_KEYS = {"state_dir", "stall_minutes", "grace_minutes"}
 class Refusal(ValueError):
     pass
@@ -342,18 +334,21 @@ def budget_flags(args, prefix):
 
 
 def receipt(args, store, repo):
+    """Who may record which event is the shared module's rule; this CLI only checks the actor is bound.
+
+    The evidence copy is published only after the ledger accepts the receipt, so a refusal stores nothing."""
     with store.mutate() as state:
         record = ps.message(state, args.message_id)
-        role = actor_role(state, args.actor_id)
-        desired = (
-            record["recipient"] if args.state in ps.PEER_EVENTS else record["sender"]
-        )
-        require(role == desired, "receipt actor is not the " + desired + " peer")
-        proof = None if args.state == "dispatching" else evidence(repo, args.evidence, store)
+        actor_role(state, args.actor_id)
+        proof, publish = None, lambda: None
+        if args.state != "dispatching":
+            require(bool(args.evidence), "this receipt requires --evidence FILE from the actual tool/peer result")
+            proof, publish = ps.staged_evidence(state, args.evidence, store.path.parent)
         before = record["claim"]
         result = ps.observe_in(
-            state, record, args.state, proof, args.actor_id, now_utc()
+            state, record, args.state, proof, args.actor_id, now_utc(), args.by
         )
+        publish()
         return {
             **result,
             "dispatch_permitted": args.state == "dispatching" and before is None,
@@ -575,6 +570,10 @@ def parser():
     q.add_argument("--state", choices=RECEIPT_STATES, required=True)
     q.add_argument("--actor-id", required=True)
     q.add_argument("--evidence")
+    q.add_argument(
+        "--by",
+        help="superseded only: the later message the recipient acknowledged or answered",
+    )
     q = sub.add_parser("check")
     q.add_argument("--name", required=True)
     q.add_argument("--state", choices=("passed", "failed", "incomplete"), required=True)

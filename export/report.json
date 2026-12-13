@@ -163,7 +163,7 @@
     },
     {
       "name": "peer-chat",
-      "version": "0.17.0",
+      "version": "0.18.0",
       "included": [],
       "skipped": [
         {
@@ -183,7 +183,7 @@
     },
     {
       "name": "peer-chat-bg",
-      "version": "0.5.3",
+      "version": "0.6.0",
       "included": [],
       "skipped": [
         {

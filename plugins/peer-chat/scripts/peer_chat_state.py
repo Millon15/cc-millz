@@ -68,7 +68,13 @@ IN_FLIGHT = (
     "submitted",
     "uncertain",
 )
-TERMINAL_MESSAGES = ("acknowledged", "answered", "failed", "cancelled")
+TERMINAL_MESSAGES = ("acknowledged", "answered", "failed", "cancelled", "superseded")
+SUPERSEDABLE = ("pasted", "submit_sent", "dispatching", "submitted", "uncertain")
+# Events a front-end may record by hand, per transport; every terminal state is in both.
+OBSERVABLE = {
+    "agterm": ("submit_sent", "uncertain", *TERMINAL_MESSAGES),
+    "bg": ("dispatching", "submitted", "uncertain", *TERMINAL_MESSAGES),
+}
 TRANSITIONS = {
     "agterm": {
         "prepared": {"pasted", "failed", "uncertain", "cancelled"},
@@ -788,6 +794,7 @@ def observe(
     *,
     evidence: Path | None = None,
     actor: str | None = None,
+    by: str | None = None,
     now=None,
 ) -> dict:
     with store.mutate() as state:
@@ -799,6 +806,7 @@ def observe(
             proof,
             actor,
             now or now_utc(),
+            by,
         )
         publish()
         return result
@@ -941,19 +949,26 @@ def observe_in(
     proof: dict | None,
     actor: str | None,
     moment: datetime,
+    by: str | None = None,
 ) -> dict:
     require(
         proof or event not in PEER_EVENTS,
         f"{event} needs peer evidence, never a keystroke receipt",
     )
+    require(
+        (event == "superseded") == (by is not None),
+        "superseded names the later message with --by, and no other event takes --by",
+    )
     disowned = recipient_disowns(state, record, event, actor)
     if not disowned:
         require_actor(state, record, event, actor)
-    replay = replayed_event(record, event, actor, proof)
+    replay = replayed_event(record, event, actor, proof, by)
     if replay:
         return replay
     if disowned:
         return record_recipient_failure(record, proof, actor, moment)
+    if event == "superseded":
+        return record_superseded(state, record, proof, actor, by, moment)
     late = event in SUBMIT_EVENTS and record["state"] in PEER_EVENTS
     allowed = TRANSITIONS[state["transport"]].get(record["state"], set())
     require(
@@ -1015,14 +1030,46 @@ def record_recipient_failure(record: dict, proof: dict | None, actor: str, momen
     return {**record, "replayed": False}
 
 
+def record_superseded(
+    state: dict, record: dict, proof: dict | None, actor: str | None, by: str, moment: datetime
+) -> dict:
+    """The sender closes an in-flight message once the recipient demonstrably received a later one."""
+    require(actor and proof, "superseded needs the sender's actor id and evidence")
+    require(
+        record["state"] in SUPERSEDABLE,
+        f"only an in-flight message can be superseded, not {record['state']}",
+    )
+    later = message(state, by)
+    order = list(state["messages"])
+    require(order.index(by) > order.index(record["message_id"]), "--by must name a later message")
+    require(
+        (later["sender"], later["recipient"]) == (record["sender"], record["recipient"]),
+        "--by must name a message between the same sender and recipient",
+    )
+    require(
+        any(e["event"] in PEER_EVENTS for e in later["events"]),
+        "--by must name a message the recipient acknowledged or answered",
+    )
+    if not record["dispositions_applied"]:
+        drop_undelivered_asks(state, record)
+    record["state"] = "superseded"
+    record["events"].append(
+        {"event": "superseded", "at": stamp(moment), "actor": actor, "evidence": proof, "by": by}
+    )
+    return {**record, "replayed": False}
+
+
 def replayed_event(
-    record: dict, event: str, actor: str | None, proof: dict | None
+    record: dict, event: str, actor: str | None, proof: dict | None, by: str | None = None
 ) -> dict | None:
     same = [e for e in record["events"] if e["event"] == event]
     if not same:
         return None
     require(
-        any(e["actor"] == actor and same_bytes(e["evidence"], proof) for e in same),
+        any(
+            e["actor"] == actor and same_bytes(e["evidence"], proof) and e.get("by") == by
+            for e in same
+        ),
         "same-state receipt differs from the recorded one",
     )
     return {**record, "replayed": True}

@@ -181,6 +181,10 @@ before retrying. Never blindly resend, claim exactly-once delivery, or rebind a 
 a fresh child. If reconciliation is impossible, report the unresolved state and start a
 new explicitly identified run rather than forging acknowledgment. `failed`/`cancelled`
 receipts require `--evidence FILE` with an honest explanation, including cancellation of an unsent draft; they do not silently erase outstanding questions.
+The bound recipient may record `failed` on an `uncertain` message it never received that left no
+ledger effects. The sender closes an unacknowledged in-flight message that a later, acknowledged
+or answered message to the same peer outran with `receipt --state superseded --by <later id>`
+and `--evidence FILE`; both front-ends share these rules from the state module.
 
 The helper validates protocol records; it cannot intercept a model calling native tools
 directly. Its receipts are evidence-backed records, not authentication or a sandbox boundary.

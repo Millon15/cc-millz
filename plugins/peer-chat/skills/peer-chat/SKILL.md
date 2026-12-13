@@ -386,6 +386,11 @@ actor ID and nonempty evidence. A timeout alone proves neither failure nor cance
 The bound recipient, at the generation the message was claimed for, may record `failed` with its own
 actor ID and evidence on an `uncertain` message it never received, but only one that left no
 dispositions, new asks or timers; a message with any of those stays `uncertain`.
+An in-flight message the recipient never acknowledged (`pasted`, `submit_sent`, `uncertain`)
+that a later message to the same peer outran closes with the sender's `observe --event
+superseded --by <later id> --actor-id <own identity> --evidence <file>`, once that later message
+holds the recipient's `acknowledged` or `answered`. An unsubmitted message loses its undelivered
+asks; a submitted one keeps its dispositions and asks.
 To reconcile an uncertain send, inspect the peer pane without typing. A capture showing the
 complete stamped message in the peer's transcript, beyond its composer, permits the sender's
 `observe --event submit_sent --actor-id <own identity> --evidence <capture>`; it records the

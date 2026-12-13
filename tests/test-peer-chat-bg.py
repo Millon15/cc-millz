@@ -355,6 +355,41 @@ class ProtocolTests(ProtocolFixture):
         self.assertEqual(self.call("status")["open_asks"], [])
         self.assertEqual(self.call("status")["unresolved_messages"], [])
 
+    def test_bound_recipient_records_failed_on_an_uncertain_message(self):
+        message = self.prepare("hello")
+        self.receipt(message, "dispatching")
+        self.receipt(message, "uncertain")
+        failed = self.receipt(message, "failed", actor="child-real-id")
+        self.assertEqual((failed["state"], failed["events"][-1]["via"]), ("failed", "recipient"))
+        self.assertEqual(self.call("status")["unresolved_messages"], [])
+
+    def supersede(self, message, by, actor, status=0, proof=None):
+        return self.call("receipt", "--message-id", message["message_id"], "--state", "superseded",
+                         "--actor-id", actor, "--evidence", str(proof or self.proof), "--by", by["message_id"],
+                         status=status)
+
+    def test_sender_supersedes_a_submitted_message_once_a_later_one_was_acknowledged(self):
+        first = self.prepare("first")
+        self.receipt(first, "dispatching")
+        self.receipt(first, "submitted")
+        second = self.prepare("second", key="second")
+        self.deliver(second)
+        answer = self.prepare("🎯 got the second one", "right", "answer")
+        self.deliver(answer)
+        self.check()
+        self.assertIn("unresolved", self.finalize("parent-real-id", status=2)["error"])
+        wrong = self.repo / "tmp/peer-chat-bg/wrong-role.txt"
+        wrong.write_text("offered by the recipient, which may not supersede\n")
+        refused = self.supersede(first, second, "child-real-id", status=2, proof=wrong)
+        self.assertIn("not the left peer", refused["error"])
+        store = self.repo / "tmp/peer-chat-bg/topic" / "evidence" / hashlib.sha256(wrong.read_bytes()).hexdigest()
+        self.assertFalse(store.exists())
+        done = self.supersede(first, second, "parent-real-id")
+        self.assertEqual((done["state"], done["events"][-1]["by"]), ("superseded", second["message_id"]))
+        self.assertEqual(self.call("status")["unresolved_messages"], [])
+        self.finalize("parent-real-id")
+        self.assertEqual(self.finalize("child-real-id")["phase"], "finalized")
+
     def test_submitted_cannot_later_be_called_proved_not_delivered(self):
         message = self.prepare("❓ Sent?")
         self.receipt(message, "dispatching")
@@ -733,6 +768,22 @@ class ScopedTargetTests(ProtocolFixture):
         )
         again = self.scoped("app.txt", output="tmp/peer-chat-bg/s4.json", since=first)
         self.assertEqual(again["changed"], [])
+
+
+class FrontEndParityTests(unittest.TestCase):
+    """Both front-ends take every terminal event from the shared module, so a new one reaches both."""
+
+    def usage(self, *args):
+        result = subprocess.run([sys.executable, *args, "-h"], text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def test_bg_receipt_and_state_observe_accept_every_terminal_event(self):
+        state_cli = ROOT / "plugins/peer-chat/scripts/peer-chat-state.py"
+        for usage in (self.usage(str(HELPER), "receipt"), self.usage(str(state_cli), "--slug", "x", "observe")):
+            for event in ("acknowledged", "answered", "failed", "cancelled", "superseded", "uncertain"):
+                self.assertIn(event, usage)
+            self.assertIn("--by", usage)
 
 
 if __name__ == "__main__":
