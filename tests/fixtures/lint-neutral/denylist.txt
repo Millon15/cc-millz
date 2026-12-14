@@ -1,0 +1,15 @@
+# Fixture denylist for tests/test-lint-neutral.bats: fake tier-1 names, the real tier-2 tooling words.
+[tier1]
+acmecorp
+globex
+initech
+\bACME-[0-9]+\b
+
+[tier2]
+phpstorm
+phpstan
+\bpsalm\b
+phpunit
+\bphpcs\b
+# the PHP package manager only; agterm, Claude Code and Codex all call the prompt box a composer
+\bcomposer(\.(json|lock|phar)|[[:space:]]+(install|require|update|dump-autoload|global|self-update)|/vendor)\b

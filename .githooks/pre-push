@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Rejects a push whose reachable history names a tier-1 word from the private denylist.
+# Tier 1 only: a tier-2 scan of the whole history would fail on tooling words older plugins already carry.
+set -euo pipefail
+exec scripts/lint-neutral.sh --if-denylist --history --repo .

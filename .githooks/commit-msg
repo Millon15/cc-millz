@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Rejects a commit message that names a tier-1 word from the private denylist (scripts/lint-neutral.sh).
+set -euo pipefail
+exec scripts/lint-neutral.sh --if-denylist --message "$1" --repo .

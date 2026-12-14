@@ -28,6 +28,7 @@ check_staged_export() (
 )
 
 check_staged_export
+scripts/lint-neutral.sh --if-denylist --staged --repo . --allow-dir plugins
 if [ -x "$local_hook" ] && ! [ "$local_hook" -ef "${BASH_SOURCE[0]}" ]; then
     "$local_hook"
 fi
