@@ -82,7 +82,8 @@ one and prints `"state":"restarted"`; use it after the installer wrote new files
 running agent never reloads its skills.
 Every result also carries `peer_turn`, read from the peer pane's screen: `working` (Claude Code's
 spinner line or a running tool, Codex's `Working (… esc to interrupt)`), `idle` (a prompt line and
-no working marker; the prompt may hold a draft) or `unknown`. An `already` with `working` means
+no working marker; the prompt may hold a draft) or `unknown` (also a chooser whose selected row
+carries the prompt glyph, such as Codex's hooks review). An `already` with `working` means
 the peer is mid-turn on something that is not your message, and stderr says so. Report it in one
 line ("peer busy, mid-turn on its current task"), send anyway if the ask can wait, and expect the
 reply after that turn ends rather than on your usual clock. Never wait for it and never `--restart`
@@ -237,7 +238,8 @@ composer never blocks a send and is not erased, and the script does not check th
 cleared. Every refusal names the step;
 nothing is typed after a failed one. `peer-chat.py` without `--slug` or `--queue` is the one-line
 keystroke transport: it collapses all whitespace to single spaces and refuses a composer it
-cannot read, a mid-turn Codex included, after 5 tries 10 s apart. Given either flag, it hands the
+cannot read, a mid-turn Codex included, after 5 tries 10 s apart. A Codex status line that a
+narrow pane wraps onto several rows still reads as a composer. Given either flag, it hands the
 send, arguments unchanged, to `peer-chat-paste.py`.
 
 Before typing, the script checks that the other pane runs a known harness, `claude` or `codex`,

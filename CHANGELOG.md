@@ -1,5 +1,17 @@
 # Changelog
 
+## peer-chat v0.18.2 - 2026-12-15
+
+### Fixed
+
+- `peer-chat.py` without `--slug` reads a Codex composer again when a narrow pane wraps the status line onto
+  several rows. It refused every send with "target composer prompt is not recognisable" and typed nothing. The
+  wrapped block counts as the footer only when it opens with the `Context N% used` figure or ends with the
+  `? for shortcuts` row, and every row is indented with no numbered choice, so a modal still refuses.
+- `peer_turn` reads `unknown`, not `idle`, while a chooser covers the composer (Codex's hooks review or folder
+  trust, Claude's question dialog). `peer-chat-spawn.sh` used to report a new peer `idle` behind the hooks
+  review; it now keeps waiting for the composer and, at `start_timeout`, says how to read the pane.
+
 ## peer-chat v0.18.1 - 2026-12-15
 
 ### Fixed

@@ -319,6 +319,18 @@ PY
     [ "$(turn_state codex "${TMP}/s")" = idle ]
     printf '1. Approve\n2. Deny\n' > "${TMP}/s"
     [ "$(turn_state codex "${TMP}/s")" = unknown ]
+}
+
+@test "turn_state: an open chooser reads unknown, a composer below an earlier choice reads idle" {
+    for fixture in codex-hooks-chooser.txt codex-trust-chooser.txt; do
+        [ "$(turn_state codex "${FIX}/${fixture}")" = unknown ]
+    done
+    [ "$(turn_state claude "${FIX}/claude-dialog-askuserquestion.txt")" = unknown ]
+    [ "$(turn_state codex "${FIX}/codex-pane-wrapped-status.txt")" = idle ]
+    printf '› 1. Review hooks\n  2. Trust all and continue\n\n› Ask Codex to do anything\n' > "${TMP}/s"
+    [ "$(turn_state codex "${TMP}/s")" = idle ]
+    printf '❯ 1. Red\n  2. Blue\n\n❯ \n' > "${TMP}/s"
+    [ "$(turn_state claude "${TMP}/s")" = idle ]
     printf '❯ \n' > "${TMP}/s"
     [ "$(turn_state shell "${TMP}/s")" = unknown ]
 }

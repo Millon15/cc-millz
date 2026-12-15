@@ -130,9 +130,11 @@ CODEX_WORKING_RES = (
 )
 WORKING_MARKERS = {"claude": CLAUDE_WORKING_RES, "codex": CODEX_WORKING_RES}
 PROMPT_MARKERS = {
-    "claude": re.compile(r"^\s*❯", re.MULTILINE),
-    "codex": re.compile(r"^[›»]", re.MULTILINE),
+    "claude": re.compile(r"^\s*❯(.*)$", re.MULTILINE),
+    "codex": re.compile(r"^[›»](.*)$", re.MULTILINE),
 }
+# A chooser marks its selected row with the composer glyph: `› 1. Review hooks`, `❯ 1. Red`.
+SELECTED_CHOICE_RE = re.compile(r"^[\s\u00a0]*\d+\.\s")
 MID_TURN_WARNING = (
     "peer-chat-paste: the peer is mid-turn; this send queues behind its current task"
 )
@@ -237,14 +239,15 @@ def read_body(t: dict[str, Any], args: argparse.Namespace) -> str:
 
 
 def turn_state(screen: str, agent: str) -> str:
-    """`working`, `idle` or `unknown` from a pane screen; a marker miss degrades to `unknown`."""
+    """`working`, `idle` or `unknown` from a pane screen; a marker miss or an open chooser reads `unknown`."""
     if agent not in WORKING_MARKERS:
         return TURN_UNKNOWN
     if any(marker.search(screen) for marker in WORKING_MARKERS[agent]):
         return TURN_WORKING
-    if PROMPT_MARKERS[agent].search(screen):
-        return TURN_IDLE
-    return TURN_UNKNOWN
+    rows = PROMPT_MARKERS[agent].findall(screen)
+    if not rows or SELECTED_CHOICE_RE.match(rows[-1]):
+        return TURN_UNKNOWN
+    return TURN_IDLE
 
 
 def peer_turn(t: dict[str, Any], sid: str, profile: Any, window: str) -> str:

@@ -47,12 +47,17 @@ import shlex
 import sys
 
 def marked_screen(root, harness, pane, state):
-    """crash-on-start: the harness shows an error, then exits on the third tree read; no-composer: it never draws one."""
+    """crash-on-start: the harness shows an error, then exits on the third tree read; no-composer: it never draws one;
+    chooser: the Codex hooks review covers the composer, its selected row behind the composer glyph."""
     if marker_names(root / 'crash-on-start', harness):
         state['crash'] = [pane, 3]
         return ['', 'thread/start failed: sandbox_apply: Operation not permitted', '  ', 'exit status 71']
     if marker_names(root / 'no-composer', harness):
         return ['Do you trust the contents of this directory?', '1. Yes, continue']
+    if marker_names(root / 'chooser', harness):
+        return ['  Hooks need review', '  1 hook is new or changed.', '', '› 1. Review hooks',
+                '  2. Trust all and continue', "  3. Continue without trusting (hooks won't run)", '',
+                '  enter confirm · esc skip']
     return None
 
 
@@ -389,6 +394,15 @@ assert_launch_arg() {
 
 @test "spawn: a running harness that shows no composer by the timeout is started with unknown and a hint" {
     echo codex > "$TMP/no-composer"
+    run bash "$SPAWN" codex --no-fallback
+    assert_status 0
+    assert_contains "$output" '"state":"started"'
+    assert_contains "$output" '"peer_turn":"unknown"'
+    assert_contains "$output" 'codex is running but shows no composer yet; read it with: agtermctl session text --pane-id pane-right'
+}
+
+@test "spawn: a chooser covering the new peer's composer is never reported idle" {
+    echo codex > "$TMP/chooser"
     run bash "$SPAWN" codex --no-fallback
     assert_status 0
     assert_contains "$output" '"state":"started"'

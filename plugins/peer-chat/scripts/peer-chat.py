@@ -149,10 +149,38 @@ def codex_hooks_browser(screen: str) -> bool:
     return False
 
 
-def live_prompt_text(profile: BoundProfile, screen: str) -> str | None:
-    if profile.agent == "codex" and codex_hooks_browser(screen):
+CODEX_STATUS_ROW = re.compile(r"(?:^| · )Context \d+% (?:used|left)(?: · |$)")
+CODEX_SHORTCUT_ROW = re.compile(r"^ {2}(?:← for agents · )?\? for shortcuts(?: {2,}.*)?$")
+
+
+def unwrap_codex_status_footer(screen: str) -> str | None:
+    """The screen with a status footer a narrow pane wrapped onto several rows joined onto one, or None.
+
+    The engine strips exactly one footer row. The block must open with the status row's context figure
+    or end with the shortcut hint, and hold only indented rows without a numbered choice,
+    so a modal still fails closed.
+    """
+    lines = screen.rstrip().splitlines()[-engine.BOX_LINES:]
+    start = len(lines)
+    while start and lines[start - 1].strip():
+        start -= 1
+    footer = lines[start:]
+    if not start or len(footer) < 2:
         return None
-    return upstream_live_prompt_text(profile, screen)
+    if not CODEX_STATUS_ROW.search(footer[0].strip()) and not CODEX_SHORTCUT_ROW.fullmatch(footer[-1]):
+        return None
+    if any(not row.startswith("  ") or engine.CODEX_CHOICE_RE.match(row.strip()) for row in footer):
+        return None
+    return "\n".join([*lines[:start], "  " + " ".join(row.strip() for row in footer)])
+
+
+def live_prompt_text(profile: BoundProfile, screen: str) -> str | None:
+    if profile.agent != "codex":
+        return upstream_live_prompt_text(profile, screen)
+    composer_screen = unwrap_codex_status_footer(screen) or screen
+    if codex_hooks_browser(screen) or codex_hooks_browser(composer_screen):
+        return None
+    return upstream_live_prompt_text(profile, composer_screen)
 
 
 # The vendored composer protocol uses the adapter's routing at its I/O boundaries.
