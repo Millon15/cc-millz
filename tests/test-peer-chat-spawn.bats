@@ -46,6 +46,20 @@ from pathlib import Path
 import shlex
 import sys
 
+def marked_screen(root, harness, pane, state):
+    """crash-on-start: the harness shows an error, then exits on the third tree read; no-composer: it never draws one."""
+    if marker_names(root / 'crash-on-start', harness):
+        state['crash'] = [pane, 3]
+        return ['', 'thread/start failed: sandbox_apply: Operation not permitted', '  ', 'exit status 71']
+    if marker_names(root / 'no-composer', harness):
+        return ['Do you trust the contents of this directory?', '1. Yes, continue']
+    return None
+
+
+def marker_names(path, harness):
+    return path.exists() and path.read_text().strip() == harness
+
+
 root = Path(os.environ['TMP'])
 args = sys.argv[1:]
 with (root / 'calls.jsonl').open('a') as log:
@@ -60,6 +74,10 @@ if args[:2] in (['session', 'text'], ['session', 'type']):
     pane = next((item['kind'] for item in surfaces if item['paneID'] == token), None)
     if pane is None:
         raise SystemExit(f'unknown pane id: {token}')
+if args[0] == 'tree' and state.get('crash'):
+    state['crash'][1] -= 1
+    if state['crash'][1] <= 0:
+        state[state['crash'][0]], state['crash'] = [], None
 if args[0] == 'tree':
     print(json.dumps({'sessions':[dict(id=os.environ['SID'], hasSplit=state['hasSplit'],
         split=state['split'], foreground=state['left'], splitForeground=state['right'], surfaces=surfaces)]}))
@@ -68,6 +86,8 @@ elif args[:2] == ['session', 'split']:
 elif args[:2] == ['session', 'text']:
     if state['pending'] and not (root / 'hide-quit').exists():
         print('❯ ' + state['pending'])
+    elif state.get('screen'):
+        print('\n'.join(state['screen'] if state[pane] else state['screen'] + ['%']))
     elif state[pane]:
         if (root / 'text-fails').exists():
             raise SystemExit(9)
@@ -101,6 +121,7 @@ elif args[:2] == ['session', 'type']:
         blocked = (root / 'never-start').read_text().strip() if (root / 'never-start').exists() else None
         if blocked is None or (blocked and blocked != argv[command_index]):
             state[pane] = [argv[command_index]]
+        state['screen'] = marked_screen(root, argv[command_index], pane, state)
 elif args[:2] != ['session', 'focus']:
     raise SystemExit('unexpected command: ' + repr(args))
 (root / 'tree.json').write_text(json.dumps(state))
@@ -344,6 +365,35 @@ assert_launch_arg() {
     assert_status 0
     assert_contains "$output" '"state":"started"'
     assert_contains "$output" '"peer_turn":"idle"'
+}
+
+@test "spawn: a harness that exits during startup fails with its last pane lines and never reports started" {
+    echo codex > "$TMP/crash-on-start"
+    run bash "$SPAWN" codex --no-fallback
+    assert_status 1
+    assert_contains "$output" 'codex exited during startup:'
+    assert_contains "$output" 'sandbox_apply: Operation not permitted | exit status 71'
+    ! printf '%s' "$output" | grep -q '"state"'
+}
+
+@test "spawn: a harness that exits during startup falls back to the other harness" {
+    echo codex > "$TMP/crash-on-start"
+    run bash "$SPAWN" codex
+    assert_status 0
+    assert_contains "$output" 'codex unavailable (codex exited during startup:'
+    assert_contains "$output" '"state":"started"'
+    assert_contains "$output" '"harness":"claude"'
+    assert_contains "$output" '"peer_turn":"idle"'
+    assert_contains "$output" '"fallback_from":"codex"'
+}
+
+@test "spawn: a running harness that shows no composer by the timeout is started with unknown and a hint" {
+    echo codex > "$TMP/no-composer"
+    run bash "$SPAWN" codex --no-fallback
+    assert_status 0
+    assert_contains "$output" '"state":"started"'
+    assert_contains "$output" '"peer_turn":"unknown"'
+    assert_contains "$output" 'codex is running but shows no composer yet; read it with: agtermctl session text --pane-id pane-right'
 }
 
 @test "spawn: an unreadable peer screen reports unknown and never fails a reuse or a fresh start" {

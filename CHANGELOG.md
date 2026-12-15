@@ -1,5 +1,18 @@
 # Changelog
 
+## peer-chat v0.18.1 - 2026-12-15
+
+### Fixed
+
+- `peer-chat-spawn.sh` waits for the new peer's composer before it reports `started` or `restarted`, and reports
+  `peer_turn` `unknown` when that wait ends without one (next item) or the screen cannot be read. A harness that
+  appears and then exits before its composer shows fails with `<harness> exited during startup:` and the pane's
+  last five lines, and the fallback harness starts unless `--no-fallback`. It used to print `started` with `peer_turn`
+  `unknown` for a peer that had already exited.
+- A harness that is still running without a composer at `start_timeout` (a trust or login prompt, a slow start)
+  reports `started` with `peer_turn` `unknown`, and stderr says `shows no composer yet` and how to read
+  the pane.
+
 ## peer-chat v0.18.0 - 2026-12-12
 
 ### Added

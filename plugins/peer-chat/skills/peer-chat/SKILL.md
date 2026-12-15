@@ -70,8 +70,12 @@ request authorizes only while `peer_turn` is `idle`; `working` or `unknown` asks
 The script works from either pane and prints one JSON object. `"state":"already"` means the requested
 harness already runs in the other pane; a different harness there needs `--restart`, and any other
 program there is refused. Otherwise it opens that pane, types one launch line with the pane's
-session context injected, waits until agterm reports the requested harness in the foreground, and
-prints `"state":"started"`. The object carries `harness`, `requested_model`, `pane` and `launched`
+session context injected, waits until agterm reports the requested harness in the foreground and
+its composer shows, and prints `"state":"started"`. Two cases still print `started` with `peer_turn`
+`unknown`: a peer screen that cannot be read, and a harness that is still running but drew no
+composer within `start_timeout` (a trust or login prompt, a slow start); stderr then says `shows no
+composer yet` and how to read the pane. A harness that exits before its composer shows fails with
+`<harness> exited during startup:` and the pane's last lines. The object carries `harness`, `requested_model`, `pane` and `launched`
 (`false` for `already`); the model string reaches the harness verbatim and nothing verifies it.
 `--restart` quits the peer that is there (`/quit` for Codex, `/exit` for Claude), starts a fresh
 one and prints `"state":"restarted"`; use it after the installer wrote new files, since a
@@ -92,7 +96,7 @@ When the requested harness cannot start, the script falls back on its own to the
 (`claude` for a Codex request, `codex` for a Claude request, neither with a model; `--fallback
 <harness[:model]>` or `--fallback '<harness>(<model>)'`, `PEER_CHAT_PEER_FALLBACK` or `peer_fallback` change it, `--no-fallback` turns it
 off). Fallback covers a missing harness executable, a failed or timed-out Codex daemon start, a harness that does not
-appear in the pane within `start_timeout`, or the other pane already runs the fallback harness (then
+appear in the pane within `start_timeout` or exits before its composer shows, or the other pane already runs the fallback harness (then
 `"state":"already"` names it). The result carries `fallback_from` and stderr says why; tell the
 user in one line which peer you got. A pane busy with an unknown program, an agterm error or a
 config error never falls back. On any other non-zero exit, stop and report the stderr line. Never

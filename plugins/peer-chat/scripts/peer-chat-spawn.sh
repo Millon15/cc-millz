@@ -369,11 +369,13 @@ class Terminal:
             if predicate():
                 return
             time.sleep(0.1)
+        raise Failure(f'{failure}; read it with: {self.read_hint()}', recoverable=recoverable)
+
+    def read_hint(self):
         hint = ['agtermctl', 'session', 'text', '--pane-id', self.peer_id, '--target', self.session]
         if self.socket:
             hint += ['--socket', self.socket]
-        hint = shlex.join(hint)
-        raise Failure(f'{failure}; read it with: {hint}', recoverable=recoverable)
+        return shlex.join(hint)
 
     def require_shell(self):
         if self.peer_foreground():
@@ -541,7 +543,7 @@ def spawn_peer(config, args, plugin_root, topic):
     grant = topic_grant(config.values, topic)
     terminal.bind_peer()
     launch_peer(terminal, config, running, launch_argv(config, terminal, plugin_root, grant))
-    turn = terminal.turn(wanted, turn_state)
+    turn = await_composer(terminal, wanted, turn_state, config.values['start_timeout'])
     terminal.ctl('session', 'focus', terminal.pane_role(terminal.node(), terminal.own_id), '--target', terminal.session)
     return report('restarted' if running else 'started', terminal, config, True, turn, grant)
 
@@ -564,6 +566,41 @@ def launch_peer(terminal, config, running, argv):
                       recoverable=True)
     finally:
         launcher.unlink(missing_ok=True)
+
+
+def await_composer(terminal, wanted, turn_state, timeout):
+    """The peer's turn once its composer shows; a harness that exits meanwhile fails with the pane's last lines."""
+    deadline = time.monotonic() + timeout
+    while True:
+        screen = read_screen(terminal)
+        if terminal.peer_harness() != wanted:
+            raise Failure(f'{wanted} exited during startup: {last_screen_lines(terminal, screen)}', recoverable=True)
+        if screen is None:
+            return 'unknown'
+        turn = turn_state(screen, wanted)
+        if turn != 'unknown':
+            return turn
+        if time.monotonic() >= deadline:
+            print(f'peer-chat-spawn: {wanted} is running but shows no composer yet; '
+                  f'read it with: {terminal.read_hint()}', file=sys.stderr)
+            return 'unknown'
+        time.sleep(0.1)
+
+
+def read_screen(terminal):
+    try:
+        return terminal.text()
+    except Failure:
+        return None
+
+
+def last_screen_lines(terminal, earlier_screen, count=5):
+    """The pane's last lines after the exit, else the screen read just before it."""
+    screen = read_screen(terminal) or earlier_screen
+    if screen is None:
+        return 'the pane could not be read'
+    lines = [line.strip() for line in screen.splitlines() if line.strip()]
+    return ' | '.join(lines[-count:]) or 'the pane is empty'
 
 
 # The pane gets one short line: macOS keeps only 1024 bytes (MAX_CANON) of a line typed
