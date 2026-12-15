@@ -7,6 +7,7 @@ setup() {
     FIXTURE="$CASE_DIR/repo"
     STUB_BIN="$CASE_DIR/bin"
     export TRASH_DIR="$CASE_DIR/trashed" TMPDIR="$CASE_DIR/snapshots"
+    export LINT_NEUTRAL_DENYLIST="$CASE_DIR/no-denylist.txt"
     mkdir -p "$FIXTURE" "$STUB_BIN" "$TRASH_DIR" "$TMPDIR"
     FIXTURE=$(cd "$FIXTURE" && pwd -P)
     export PATH="$STUB_BIN:$PATH"
@@ -20,7 +21,7 @@ done
 SH
     chmod +x "$STUB_BIN/trash"
     mkdir -p "$FIXTURE/scripts" "$FIXTURE/.githooks" "$FIXTURE/plugins/example/skills/example"
-    cp "$REPO_ROOT/scripts/apm-export.sh" "$REPO_ROOT/scripts/apm-export.ts" "$FIXTURE/scripts/"
+    cp "$REPO_ROOT/scripts/apm-export.sh" "$REPO_ROOT/scripts/apm-export.ts" "$REPO_ROOT/scripts/lint-neutral.sh" "$FIXTURE/scripts/"
     cp "$REPO_ROOT/.githooks/pre-commit" "$FIXTURE/.githooks/"
     cp "$REPO_ROOT/Makefile" "$FIXTURE/"
     printf 'Fixture license.\n' > "$FIXTURE/LICENSE"
