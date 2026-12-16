@@ -1009,3 +1009,72 @@ assert_peer_forms() {
     [ "$(printf '%s' "$output" | jq -r '.topic_grant')" = "$(cd -P "$TMP/local/alias/../topic" && pwd -P)" ]
     [ "$(cd -P "$TMP/local/alias/../topic" && pwd -P)" = "$(cd "$TMP/external/topic" && pwd -P)" ]
 }
+
+after_harness() { # <harness> <count>: the launch argv right after the harness command
+    jq -c --arg h "$1" --argjson n "$2" '(index($h)) as $i | .[$i + 1:$i + 1 + $n]' "$TMP/launch.json"
+}
+
+@test "resume: a Codex peer resumes a saved session by id or the latest one" {
+    run bash "$SPAWN" codex --resume 0190a3c4-5d6e-7f80-9a1b-2c3d4e5f6a7b
+    assert_status 0
+    [ "$(after_harness codex 2)" = '["resume","0190a3c4-5d6e-7f80-9a1b-2c3d4e5f6a7b"]' ]
+    [ "$(printf '%s' "$output" | jq -c '[.state, .resumed, .launched]')" = '["resumed","0190a3c4-5d6e-7f80-9a1b-2c3d4e5f6a7b",true]' ]
+    assert_launch_arg 'shell_environment_policy.set.AGTERM_PANE="right"'
+    set_pair claude ""
+    run bash "$SPAWN" codex --resume last
+    assert_status 0
+    [ "$(after_harness codex 2)" = '["resume","--last"]' ]
+}
+
+@test "resume: a Claude peer resumes with --resume <id>, or --continue for the latest" {
+    run bash "$SPAWN" claude --resume 7d1f0c2e-aaaa-bbbb-cccc-1234567890ab
+    assert_status 0
+    [ "$(after_harness claude 2)" = '["--resume","7d1f0c2e-aaaa-bbbb-cccc-1234567890ab"]' ]
+    set_pair claude ""
+    run bash "$SPAWN" claude --resume last
+    assert_status 0
+    [ "$(after_harness claude 1)" = '["--continue"]' ]
+}
+
+@test "resume: a session id outside the safe characters is refused before any pane input" {
+    for bad in 'a;rm -rf x' '../x' ''; do
+        run bash "$SPAWN" codex --resume "$bad"
+        assert_status 2
+        assert_contains "$output" '--resume takes a session id'
+    done
+    run bash "$SPAWN" codex --resume --last
+    assert_status 2
+    assert_contains "$output" 'argument --resume: expected one argument'
+    [ ! -e "$TMP/typed.jsonl" ]
+}
+
+@test "resume: a running peer is never reused silently; --restart replaces it with the resumed session" {
+    set_pair claude codex
+    run bash "$SPAWN" codex --resume last
+    assert_status 1
+    assert_contains "$output" 'already runs codex; add --restart'
+    [ ! -e "$TMP/typed.jsonl" ]
+    run bash "$SPAWN" codex --resume last --restart
+    assert_status 0
+    [ "$(printf '%s' "$output" | jq -r .state)" = resumed ]
+    [ "$(after_harness codex 2)" = '["resume","--last"]' ]
+}
+
+@test "resume: a resume never falls back to the other harness" {
+    export PEER_CHAT_CODEX_MODE=daemon
+    stub codex 'echo "daemon unavailable" >&2; exit 1'
+    run bash "$SPAWN" codex --resume last
+    assert_status 1
+    assert_contains "$output" 'Codex daemon startup failed'
+    [ ! -e "$TMP/typed.jsonl" ]
+}
+
+@test "resume: an explicitly named harness the preset would override is refused; an unnamed one follows the preset" {
+    PEER_CHAT_PEER_HARNESS=codex run bash "$SPAWN" claude --resume 7d1f0c2e-aaaa-bbbb-cccc-1234567890ab
+    assert_status 2
+    assert_contains "$output" '--resume names a claude session, but the PEER_CHAT_PEER_HARNESS preset codex'
+    [ ! -e "$TMP/typed.jsonl" ]
+    PEER_CHAT_PEER_HARNESS=codex run bash "$SPAWN" --resume last
+    assert_status 0
+    [ "$(after_harness codex 2)" = '["resume","--last"]' ]
+}

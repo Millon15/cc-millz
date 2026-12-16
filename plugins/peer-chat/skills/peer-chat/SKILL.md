@@ -44,6 +44,7 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/peer-chat-spawn.sh" claude              # a 
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/peer-chat-spawn.sh" 'codex(gpt-5.6-sol)'   # a named model; same as codex:gpt-5.6-sol
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/peer-chat-spawn.sh" --harness codex --model gpt-5.6-sol
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/peer-chat-spawn.sh" --topic-dir tmp/peer-chat/<slug>   # grant the topic dir
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/peer-chat-spawn.sh" codex --resume <session-id|last>    # resume a saved peer session
 ```
 
 Pass `--topic-dir` with the directory of the `state.json` every send of the topic uses: the
@@ -80,6 +81,19 @@ composer yet` and how to read the pane. A harness that exits before its composer
 `--restart` quits the peer that is there (`/quit` for Codex, `/exit` for Claude), starts a fresh
 one and prints `"state":"restarted"`; use it after the installer wrote new files, since a
 running agent never reloads its skills.
+`--resume <session>` starts the harness on a saved session instead of a new one (`codex resume <id>`,
+`claude --resume <id>`) and prints `"state":"resumed"` with `resumed` naming it. `last` is the
+harness's own most recent session (`codex resume --last`; `claude --continue`, the newest one in
+the current directory), not necessarily the one this pane held, so pass the id when you have it.
+Use it when the peer's pane closed or its process died mid-task: the resumed peer keeps its
+context and finishes the work a fresh peer would rebuild. A Codex session id is the UUID at the end
+of its `~/.codex/sessions/**/rollout-*.jsonl` name; Claude lists its sessions under `/resume`.
+`"state":"resumed"` proves the harness started, not that the context came back: with `peer_turn`
+`unknown` (a trust or hooks dialog, which the user answers) the resume is unconfirmed, and in every
+case the first send asks the peer something only the old session knows. A resume never falls back
+to the other harness, refuses a harness preset that would start the other one, and over a running
+peer it needs `--restart`, which the user authorizes as above. The resumed peer still remembers its
+old pane address: it verifies the new one per § Recovering a stale session.
 Every result also carries `peer_turn`, read from the peer pane's screen: `working` (Claude Code's
 spinner line or a running tool, Codex's `Working (… esc to interrupt)`), `idle` (a prompt line and
 no working marker; the prompt may hold a draft) or `unknown` (also a chooser whose selected row
@@ -271,8 +285,9 @@ Answers, review results, corrections and stop signals always use the default ste
 
 ## Recovering a stale session
 
-A resumed agent or long-lived daemon can retain `AGTERM_SESSION_ID`, `AGTERM_WINDOW_ID` and
-`AGTERM_PANE` from a deleted split. Recover the address without restarting either agent:
+A resumed agent or long-lived daemon can retain `AGTERM_SESSION_ID`, `AGTERM_WINDOW_ID`,
+`AGTERM_PANE` and `AGTERM_PANE_ID` from a deleted split. Recover the address without restarting
+either agent:
 
 1. Read `agtermctl window list --json`, then `agtermctl tree --json --window <open-window-id>`
    for the open windows. A socket permission error needs the harness's normal execution approval;
@@ -282,11 +297,14 @@ A resumed agent or long-lived daemon can retain `AGTERM_SESSION_ID`, `AGTERM_WIN
    THIS conversation on the caller's side and the expected topic on the peer's side. The active
    session, a matching cwd, a title or a harness name alone does not establish identity.
 3. Exactly one verified pair permits recovery without asking the user. Record its full session
-   id, owning window id and caller pane in the current thread. If no pair or multiple pairs match,
-   ask the user to identify the split; do not send, spawn, restart or guess a recipient.
+   id, owning window id, caller pane role and caller pane id (`surfaces[].paneID` in the tree) in
+   the current thread. If no pair or multiple pairs match, ask the user to identify the split; do
+   not send, spawn, restart or guess a recipient.
 4. Retry the pending message through the transport with `--session <verified-session-id>
-   --window <verified-window-id>` appended to the normal send command. If the caller changed
-   sides, set `AGTERM_PANE` to the verified caller pane for that invocation. Retain these explicit
+   --window <verified-window-id>` appended to the normal send command. Set `AGTERM_PANE` and
+   `AGTERM_PANE_ID` to the verified caller role and pane id for that invocation: the transport
+   resolves the caller by pane id first, so a recreated split in the same session fails with
+   `unknown pane id` until the id is replaced. Retain these explicit
    selectors on subsequent sends in this thread; a tool subprocess cannot repair its parent's
    inherited environment. Reverify after a further lookup failure or after compaction.
 

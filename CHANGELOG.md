@@ -1,5 +1,23 @@
 # Changelog
 
+## peer-chat v0.19.0 - 2026-12-16
+
+### Added
+
+- `peer-chat-spawn.sh --resume <session>` starts the peer on a saved session instead of a new one: `codex resume <id>`
+  or `claude --resume <id>`, and `last` for the harness's own most recent session (`codex resume --last`, `claude --continue`). A peer whose
+  pane closed mid-task comes back with its context. The result reads `"state":"resumed"` and names the session in
+  `resumed`. The session id takes letters, digits, `.`, `_` and `-` only; anything else exits 2 before the pane is
+  touched. A resume never falls back to the other harness, refuses a `PEER_CHAT_PEER_HARNESS` preset that names
+  a different harness than the one requested, and over a running peer it needs `--restart`. `"state":"resumed"`
+  proves the harness started; `peer_turn` `unknown` (a trust or hooks dialog) leaves the resume unconfirmed.
+
+### Fixed
+
+- The peer-chat skill's stale-session recovery also records the caller's pane id and sets `AGTERM_PANE_ID` with
+  `AGTERM_PANE`. The transport resolves the caller by pane id first, so after a split was recreated in the same
+  session every send failed with `unknown pane id` even with the role override.
+
 ## peer-chat v0.18.2 - 2026-12-15
 
 ### Fixed

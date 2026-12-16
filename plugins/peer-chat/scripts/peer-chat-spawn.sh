@@ -41,6 +41,7 @@ class Peer:
 
 
 PEER_FORMS = 'claude | codex | <h>:<model> | <h>(<model>)'
+RESUME_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}')
 
 
 def arguments():
@@ -50,11 +51,16 @@ def arguments():
     parser.add_argument('--model')
     parser.add_argument('--restart', action='store_true')
     parser.add_argument('--topic-dir', help='topic directory an embedded Codex peer may write (--add-dir)')
+    parser.add_argument('--resume', metavar='SESSION',
+                        help='resume a saved session of the peer harness instead of starting a new one: '
+                             'its session id or name, or "last" for the most recent')
     parser.add_argument('--explain', action='store_true')
     fallback = parser.add_mutually_exclusive_group()
     fallback.add_argument('--fallback', help=f'{PEER_FORMS} to start when the peer cannot; default: the other harness')
     fallback.add_argument('--no-fallback', action='store_const', const='none', dest='fallback')
     args = parser.parse_args(sys.argv[2:])
+    if args.resume is not None and not RESUME_ID.fullmatch(args.resume):
+        parser.error('--resume takes a session id or name (letters, digits, ".", "_", "-") or "last"')
     if args.peer is not None:
         try:
             harness, model = parse_peer(args.peer)
@@ -104,6 +110,9 @@ def resolve_peer(profile, args):
         return requested
     if requested.harness == configured.harness and configured.model in (None, requested.model):
         return requested
+    if args.resume and args.harness and requested.harness != configured.harness:
+        raise Failure(f'--resume names a {requested.harness} session, but the PEER_CHAT_PEER_HARNESS preset '
+                      f'{configured.label()} would start {configured.harness}; unset the preset to resume it', 2)
     print(f'peer-chat-spawn: the PEER_CHAT_PEER_HARNESS preset {configured.label()} '
           f'overrides the requested {requested.label()}', file=sys.stderr)
     return configured
@@ -414,7 +423,16 @@ def claude_plugin_args(plugin_root):
         raise Failure(f'cannot verify Claude peer-chat install: {error}', 2) from error
 
 
-def launch_argv(config, terminal, plugin_root, grant):
+def resume_args(harness, session):
+    """`codex resume <id>` is a subcommand that takes the same flags after it; Claude resumes with an option."""
+    if session is None:
+        return []
+    if harness == 'codex':
+        return ['resume', '--last' if session == 'last' else session]
+    return ['--continue'] if session == 'last' else ['--resume', session]
+
+
+def launch_argv(config, terminal, plugin_root, grant, resume=None):
     values = config.values
     harness, model = values['peer_harness'], values['peer_model']
     context = {'AGTERM_ENABLED': '1', 'AGTERM_SESSION_ID': terminal.session, 'AGTERM_WINDOW_ID': terminal.window,
@@ -424,7 +442,7 @@ def launch_argv(config, terminal, plugin_root, grant):
                'PEER_CHAT_CODEX_COMMAND': values['codex_command']}
     if terminal.socket:
         context['AGTERM_SOCKET'] = terminal.socket
-    argv = [values[f'{harness}_command'], *values['peer_args']]
+    argv = [values[f'{harness}_command'], *values['peer_args'], *resume_args(harness, resume)]
     if model:
         argv += ['--model', model]
     env_prefix = ['env', *(f'{key}={value}' for key, value in context.items())]
@@ -502,7 +520,8 @@ def spawn(config, args, plugin_root, topic):
     try:
         return spawn_peer(config, args, plugin_root, topic)
     except Failure as error:
-        if not error.recoverable or config.values['peer_fallback'] == 'none':
+        # A saved session belongs to one harness, so a resume never falls back to the other one.
+        if not error.recoverable or config.values['peer_fallback'] == 'none' or args.resume:
             raise
         reason = str(error)
     fallback = fallback_config(config)
@@ -530,6 +549,9 @@ def spawn_peer(config, args, plugin_root, topic):
     wanted = config.values['peer_harness']
     turn_state = load_turn_state(plugin_root)
     if running and not args.restart:
+        if args.resume:
+            raise Failure(f'the {terminal.peer_pane} pane already runs {running}; '
+                          f'add --restart to replace it with the resumed session')
         if running != wanted:
             raise Failure(f'the peer runs {running}; use --restart to replace it with {wanted}', recoverable=True)
         terminal.bind_peer()
@@ -542,10 +564,11 @@ def spawn_peer(config, args, plugin_root, topic):
         return report('already', terminal, config, False, turn, None)
     grant = topic_grant(config.values, topic)
     terminal.bind_peer()
-    launch_peer(terminal, config, running, launch_argv(config, terminal, plugin_root, grant))
+    launch_peer(terminal, config, running, launch_argv(config, terminal, plugin_root, grant, args.resume))
     turn = await_composer(terminal, wanted, turn_state, config.values['start_timeout'])
     terminal.ctl('session', 'focus', terminal.pane_role(terminal.node(), terminal.own_id), '--target', terminal.session)
-    return report('restarted' if running else 'started', terminal, config, True, turn, grant)
+    state = 'resumed' if args.resume else 'restarted' if running else 'started'
+    return report(state, terminal, config, True, turn, grant, args.resume)
 
 
 def launch_peer(terminal, config, running, argv):
@@ -615,10 +638,11 @@ def write_launcher(argv):
     return Path(name)
 
 
-def report(state, terminal, config, launched, peer_turn, grant):
+def report(state, terminal, config, launched, peer_turn, grant, resumed=None):
     return {'state': state, 'session': terminal.session, 'pane': terminal.peer_pane,
             'harness': config.values['peer_harness'], 'requested_model': config.values['peer_model'],
-            'launched': launched, 'peer_turn': peer_turn, 'topic_grant': str(grant) if grant else None}
+            'launched': launched, 'peer_turn': peer_turn, 'topic_grant': str(grant) if grant else None,
+            'resumed': resumed}
 
 
 def main():
