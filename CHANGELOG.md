@@ -1,5 +1,17 @@
 # Changelog
 
+## peer-chat v0.19.1 - 2026-12-18
+
+### Changed
+
+- Re-vendored the two-agent-chat engine (`scripts/vendor/peer-chat.py`) and its upstream test suite from agterm
+  `14858eae` to `8c24b902`: eight upstream fixes, 488 lines added and 116 removed, 142 upstream tests grown to 199.
+  The engine reads a Codex composer through its idle animation, two footer rows, a right-aligned notice row and the
+  top scroll indicator. It keeps a message file the target refused before typing, so the same send delivers it
+  later, and it refuses a message Claude's composer would mangle (a trailing backslash, a draft over its size cap).
+  The paste gate reads the composer through `engine.live_prompt_text`, so it gets the same readings. The local
+  skill already says "the other pane", so upstream's either-pane wording needed no merge.
+
 ## peer-chat v0.19.0 - 2026-12-16
 
 ### Added
