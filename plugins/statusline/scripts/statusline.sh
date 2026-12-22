@@ -733,6 +733,59 @@ session_cost_segment() {
 	printf '%s$%.2f%s' "$GREEN" "$cost" "$RESET"
 }
 
+# --- Context share ------------------------------------------------------------
+# A resumed or forked session reports its share of the MODEL window until its first
+# reply, then of the auto-compact window. Until that reply, use the remembered scale.
+
+is_model_scale() {
+	local tokens="$1" pct="$2" size="$3"
+	local drift=$((pct - (tokens * 100 + size / 2) / size))
+	[ "${drift#-}" -le 1 ]
+}
+
+remember() {
+	local file="$1" value="$2" known=""
+	[ -f "$file" ] && IFS= read -r known <"$file"
+	[ "$known" = "$value" ] || printf '%s\n' "$value" >"$file"
+}
+
+# Rounded to 50k: a small share is too coarse to give the exact window
+remember_model_window() {
+	local file="$1" tokens="$2" pct="$3"
+	[ "$pct" -ge 10 ] || return 0
+	remember "$file" $(((tokens * 100 / pct + 25000) / 50000 * 50000))
+}
+
+context_share() {
+	local session="$1" model="$2" tokens="${3:-0}" pct="${4%%.*}" size="$5"
+	local session_file="${TMPDIR:-/tmp}/claude-statusline-ctx-${USER}-${session:-none}.txt"
+	local window_file="${TMPDIR:-/tmp}/claude-statusline-window-${USER}-${model//[^a-zA-Z0-9.]/_}.txt"
+	local known_model="" known_tokens="" known_pct="" window=""
+	[ -f "$session_file" ] && IFS="$FS" read -r known_model known_tokens known_pct <"$session_file"
+
+	[ -z "$pct" ] || [ "$tokens" -le 0 ] || [ "${size:-0}" -le 0 ] && {
+		remember "$session_file" "${model}${FS}${tokens}${FS}"
+		printf '%s' "$pct"
+		return 0
+	}
+
+	local replied=0
+	is_model_scale "$tokens" "$pct" "$size" || replied=1
+	[ -n "$known_tokens" ] && [ "$known_tokens" != "$tokens" ] && replied=1
+
+	if [ "$replied" = 1 ]; then
+		remember_model_window "$window_file" "$tokens" "$pct"
+	elif [ "$known_model" = "$model" ] && [ -n "$known_pct" ]; then
+		pct="$known_pct"
+	elif [ -f "$window_file" ]; then
+		IFS= read -r window <"$window_file"
+		# Past the remembered window the session runs on a larger one: keep the share as sent
+		[ "$tokens" -lt "$window" ] && pct=$(((tokens * 100 + window / 2) / window))
+	fi
+	remember "$session_file" "${model}${FS}${tokens}${FS}${pct}"
+	printf '%s' "$pct"
+}
+
 # --- Orchestration -----------------------------------------------------------
 
 IFS= read -r -d '' input || true
@@ -757,6 +810,8 @@ IFS="$FS" read -r cwd project_dir transcript_path session_id model_raw used_toke
 	] | map(tostring) | join($sep)'
 )"
 
+[ -n "$used_tokens" ] || [ -z "$used_pct" ] &&
+	used_pct=$(context_share "$session_id" "$model_raw" "$used_tokens" "$used_pct" "$ctx_size")
 # Estimate only: used_percentage is a share of the auto-compact window, which may be smaller than ctx_size
 [ -z "$used_tokens" ] && [ -n "$used_pct" ] && [ -n "$ctx_size" ] &&
 	used_tokens=$(awk -v p="$used_pct" -v s="$ctx_size" 'BEGIN{printf "%d", p*s/100}')

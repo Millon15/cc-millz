@@ -1,5 +1,14 @@
 # Changelog
 
+## statusline v0.2.3 - 2026-12-21
+
+### Fixed
+
+- A resumed or forked session shows its share of the auto-compact window from the first render. Claude Code reports
+  the share of the model window until the first reply, so 290k tokens read 29% on resume and 72% one reply later. The
+  script now reuses the session's last share, or derives one from the window last seen for the model. With nothing
+  remembered it shows the number as sent.
+
 ## statusline v0.2.2 - 2026-12-21
 
 ### Fixed

@@ -17,8 +17,8 @@ setup() {
 teardown() { teardown_tmp; }
 
 render_line1() {
-    jq -n --arg cwd "${TMP}" --argjson window "$1" \
-        '{cwd: $cwd, session_id: "context-test", model: {display_name: "Opus 5.6"}, context_window: $window}' |
+    jq -n --arg cwd "${TMP}" --argjson window "$1" --arg session "${2:-context-test}" \
+        '{cwd: $cwd, session_id: $session, model: {display_name: "Opus 5.6"}, context_window: $window}' |
         bash "${SCRIPT}" | head -1 | sed $'s/\e\\[[0-9;]*m//g'
 }
 
@@ -45,4 +45,52 @@ render_line1() {
     run render_line1 '{"context_window_size": 1000000, "total_input_tokens": 0, "current_usage": null, "used_percentage": null}'
     [ "$status" -eq 0 ]
     [[ "$output" == *"[Opus 5.6 1M]" ]]
+}
+
+usage() {
+    jq -nc --argjson tokens "$1" --argjson pct "$2" \
+        '{context_window_size: 1000000, used_percentage: $pct, current_usage: {input_tokens: $tokens}}'
+}
+
+readonly NO_USAGE='{"context_window_size": 1000000, "current_usage": null, "used_percentage": null}'
+
+@test "resumed session: model-window share is replaced by the session's last share" {
+    render_line1 "$(usage 370446 88)"
+    run render_line1 "$(usage 370446 37)"
+    [[ "$output" == *"370k·88%" ]]
+}
+
+@test "forked session: share is derived from the window last seen for the model" {
+    render_line1 "$(usage 122101 31)" parent
+    run render_line1 "$(usage 289744 29)" fork
+    [[ "$output" == *"290k·72%" ]]
+    run render_line1 "$(usage 289744 29)" fork
+    [[ "$output" == *"290k·72%" ]]
+}
+
+@test "forked session: the share sent after its first reply is used as is" {
+    render_line1 "$(usage 122101 31)" parent
+    render_line1 "$(usage 289744 29)" fork
+    run render_line1 "$(usage 300000 71)" fork
+    [[ "$output" == *"300k·71%" ]]
+}
+
+@test "window raised to the model window: a reply on that scale is trusted and remembered" {
+    render_line1 "$(usage 122101 31)" parent
+    render_line1 "$NO_USAGE" fresh
+    run render_line1 "$(usage 200000 20)" fresh
+    [[ "$output" == *"200k·20%" ]]
+    run render_line1 "$(usage 200000 20)" fork
+    [[ "$output" == *"200k·20%" ]]
+}
+
+@test "resumed session with nothing remembered: share as sent" {
+    run render_line1 "$(usage 289744 29)"
+    [[ "$output" == *"290k·29%" ]]
+}
+
+@test "resumed past the remembered window: share as sent, never above 100%" {
+    render_line1 "$(usage 122101 31)" parent
+    run render_line1 "$(usage 450000 45)" fork
+    [[ "$output" == *"450k·45%" ]]
 }
