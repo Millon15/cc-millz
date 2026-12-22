@@ -1,5 +1,14 @@
 # Changelog
 
+## unslop-kit v0.16.0 - 2026-12-21
+
+### Changed
+
+- `unslop-kit:unslop-formatting` is a skill of its own again: the personal chat-reply layout, terminal rendering rules
+  and its send-check. It was an alias in v0.15.0.
+- `unslop-kit:unslop` holds wording, precision and the ASCII shapes only, so anyone can load it without that layout.
+- The SessionStart hook asks for both skills in one batch. It is still opt-in through `~/.claude/unslop-kit.mode`.
+
 ## unslop-kit v0.15.0 - 2026-12-21
 
 ### Changed

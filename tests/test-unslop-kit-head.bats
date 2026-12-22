@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
-# tests/test-unslop-kit-head.bats: the contract of the one writing skill and of
-# the SessionStart hook that loads it.
+# tests/test-unslop-kit-head.bats: the contract of the writing skill, of the
+# personal chat layout on top of it and of the SessionStart hook that loads both.
 
 load helpers/common
 
@@ -8,8 +8,9 @@ setup() {
 	setup_tmp
 	KIT="${BATS_TEST_DIRNAME}/../plugins/unslop-kit"
 	SKILL="${KIT}/skills/unslop/SKILL.md"
+	LAYOUT="${KIT}/skills/unslop-formatting/SKILL.md"
 	HOOK="${KIT}/scripts/session-start-unslop.sh"
-	HEAD_RULES="$(sed -n '/^3\. \*\*Agent pushback and tradeoffs\*\*/,/^4\. /p' "${SKILL}" | tr -s '[:space:]' ' ')"
+	HEAD_RULES="$(sed -n '/^3\. \*\*Agent pushback and tradeoffs\*\*/,/^4\. /p' "${LAYOUT}" | tr -s '[:space:]' ' ')"
 	export CLAUDE_CONFIG_DIR="${TMP}/config"
 	mkdir -p "${CLAUDE_CONFIG_DIR}"
 	unset UNSLOP_HOOK CLAUDE_CODE_ENTRYPOINT
@@ -20,7 +21,7 @@ teardown() { teardown_tmp; }
 directive() { UNSLOP_HOOK=force bash "${HOOK}" </dev/null | jq -r '.hookSpecificOutput.additionalContext'; }
 
 @test "the layout puts Agent pushback and Tradeoffs after the TL;DR in that order" {
-	assert_contains "$(tr -s '[:space:]' ' ' <"${SKILL}")" '**TL;DR**: a bold lead-in'
+	assert_contains "$(tr -s '[:space:]' ' ' <"${LAYOUT}")" '**TL;DR**: a bold lead-in'
 	assert_contains "${HEAD_RULES}" 'below the TL;DR in that order'
 	assert_contains "${HEAD_RULES}" '**Agent pushback.**'
 	assert_contains "${HEAD_RULES}" '**Tradeoffs.**'
@@ -51,12 +52,12 @@ directive() { UNSLOP_HOOK=force bash "${HOOK}" </dev/null | jq -r '.hookSpecific
 	for shape in 'branch rail' 'state rail' 'sequence rail' 'box map' 'bar:' 'edge list'; do
 		grep -qF "${shape}" "${SKILL}" || { echo "shape ${shape} is missing"; return 1; }
 	done
-	grep -q '^### Drawing the visual$' "${SKILL}"
+	grep -q '^## Drawing the visual$' "${SKILL}"
 }
 
 @test "every body paragraph needs a captioned visual, and a large report opens with a map" {
 	local flat check
-	flat="$(tr -s '[:space:]' ' ' <"${SKILL}")"
+	flat="$(tr -s '[:space:]' ' ' <"${LAYOUT}")"
 	check="${flat##*## Send-check}"
 	assert_contains "${flat}" 'at least one visual: an italic caption'
 	assert_contains "${flat}" 'A large report opens with one annotated map'
@@ -64,22 +65,29 @@ directive() { UNSLOP_HOOK=force bash "${HOOK}" </dev/null | jq -r '.hookSpecific
 	assert_contains "${check}" 'A large report opens with its map'
 }
 
-@test "the skill stays small and ships both license notices" {
-	[ "$(wc -c <"${SKILL}")" -le 10000 ]
+@test "both skills stay small and ship both license notices" {
+	[ "$(wc -c <"${SKILL}")" -le 6500 ]
+	[ "$(wc -c <"${LAYOUT}")" -le 4000 ]
 	grep -q 'Copyright (c) 2026 Lauren Tan' "${KIT}/skills/unslop/THIRD_PARTY_LICENSES.md"
 	grep -q 'Copyright (c) 2026 Umputun' "${KIT}/skills/unslop/THIRD_PARTY_LICENSES.md"
 }
 
-@test "the old name forwards to the one skill" {
-	assert_contains "$(cat "${KIT}/skills/unslop-formatting/SKILL.md")" 'Skill(skill="unslop-kit:unslop")'
-	[ "$(wc -c <"${KIT}/skills/unslop-formatting/SKILL.md")" -le 1200 ]
+@test "the personal layout stays out of the shared writing skill" {
+	for own in 'TL;DR' 'Agent pushback' 'English Coach' 'figure-paragraph' '120 columns' 'chat repl'; do
+		! grep -qiF "${own}" "${SKILL}" || { echo "unslop carries layout: ${own}"; return 1; }
+	done
 }
 
-@test "the hook asks for exactly one Skill call in at most 1,200 bytes" {
+@test "the layout loads the writing skill first" {
+	assert_contains "$(tr -s '[:space:]' ' ' <"${LAYOUT}")" '`Skill(skill="unslop-kit:unslop")` call of yours, make that call now'
+}
+
+@test "the hook asks for both Skill calls in at most 1,200 bytes" {
 	run directive
 	assert_status 0
-	[ "$(grep -o 'Skill(skill=' <<<"${output}" | wc -l)" -eq 1 ]
+	[ "$(grep -o 'Skill(skill=' <<<"${output}" | wc -l)" -eq 2 ]
 	assert_contains "${output}" 'Skill(skill="unslop-kit:unslop")'
+	assert_contains "${output}" 'Skill(skill="unslop-kit:unslop-formatting")'
 	assert_contains "$(tr -s '[:space:]' ' ' <<<"${output}")" 'TL;DR, then Agent pushback and Tradeoffs when they have content'
 	[ "$(wc -c <<<"${output}")" -le 1200 ]
 }

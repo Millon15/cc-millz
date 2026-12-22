@@ -2,10 +2,12 @@
 #
 # session-start-unslop.sh - unslop-kit SessionStart hook
 #
-# Asks Claude to load the one writing skill, `unslop-kit:unslop`, before its
-# first reply. Fires on every SessionStart source (startup, resume, clear,
-# compact): compaction drops loaded skills, so the directive comes back with it.
-# The directive stays under 1,200 bytes, because it is paid for in every session.
+# Asks Claude to load the writing skill `unslop-kit:unslop` and the personal chat
+# layout `unslop-kit:unslop-formatting` before its first reply. Fires on every
+# SessionStart source (startup, resume, clear, compact): compaction drops loaded
+# skills, so the directive comes back with it. It names both skills, because a
+# directive that names only the layout gets the wording skill skipped. It stays
+# under 1,200 bytes, because it is paid for in every session.
 #
 # stdin:  SessionStart payload (JSON), drained and ignored.
 # stdout: { "hookSpecificOutput": { "hookEventName": "SessionStart",
@@ -44,15 +46,15 @@ esac
 IFS= read -r -d '' directive <<'DIRECTIVE' || true
 <EXTREMELY-IMPORTANT>
 unslop-kit is ON for this session. Before your first reply, and again after any compaction (it drops loaded skills),
-call `Skill(skill="unslop-kit:unslop")`. Reading its file is not a substitute, and no second writing skill is needed.
+make both calls in one batch. Reading their files is not a substitute.
 
-- Chat replies take all three passes: wording, precision, layout. The layout is an English Coach block first when one is
-  active, then TL;DR, then Agent pushback and Tradeoffs when they have content, then figure-paragraphs, hard-wrapped at
-  120 columns.
-- Every other prose you produce takes passes 1 and 2 before it leaves you: commit messages, PR titles and descriptions,
-  code comments, docs, Slack, Jira and Linear bodies, handoffs, plans.
+1. `Skill(skill="unslop-kit:unslop")`: wording and precision, for every text.
+2. `Skill(skill="unslop-kit:unslop-formatting")`: the layout, for chat replies only. An English Coach block first when
+   one is active, then TL;DR, then Agent pushback and Tradeoffs when they have content, then figure-paragraphs,
+   hard-wrapped at 120 columns.
 
-Finish with the skill's send-check.
+Commit messages, PR titles and descriptions, code comments, docs, Slack, Jira and Linear bodies, handoffs and plans take
+`unslop` alone. Finish with the send-check of each skill you applied.
 </EXTREMELY-IMPORTANT>
 DIRECTIVE
 

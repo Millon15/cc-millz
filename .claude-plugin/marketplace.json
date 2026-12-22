@@ -97,7 +97,7 @@
     {
       "name": "unslop-kit",
       "source": "./plugins/unslop-kit",
-      "description": "Millon15's writing contract in one skill. unslop-kit:unslop runs three passes: wording (cuts AI tells, numbered rules), precision (every claim carries an exact reference) and, for chat replies only, a layout with TL;DR, optional Agent pushback and Tradeoffs, and figure-paragraphs. human-brief shapes a send to a colleague as one paragraph, cto-brief one to a decider as five bullets. A SessionStart hook loads the skill, opt-in via ~/.claude/unslop-kit.mode. Personal taste, install at user scope."
+      "description": "Millon15's writing kit. unslop cuts AI tells by numbered rules and pins every claim to an exact reference, for any text. unslop-formatting is the personal chat-reply layout on top of it. human-brief shapes a send to a colleague as one paragraph, cto-brief one to a decider as five bullets. A SessionStart hook loads unslop and the layout, opt-in via ~/.claude/unslop-kit.mode."
     },
     {
       "name": "peer-chat-bg",

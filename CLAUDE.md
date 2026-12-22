@@ -62,7 +62,7 @@ Millon15 personal Claude Code plugin marketplace — skills, agents, (future) ho
 - `plugins/session-learnings/` — SessionEnd learning pipeline: queue hook, launchd worker, tool-less extractor, deterministic merger, weekly usage report and proposals, review command, opt-in weekly review agent, coverage-gated session retro (1 hook + 1 command + 2 skills + scripts, macOS)
 - `plugins/statusline/` — two-line status line, self-installs into settings.json (1 SessionStart hook + scripts)
 - `plugins/toolsmith/` — agent dev-tool lifecycle (4 commands + 2 skills + scripts)
-- `plugins/unslop-kit/` — writing contract: one three-pass skill, two brief skills, one forwarding alias (4 skills + 1 SessionStart hook)
+- `plugins/unslop-kit/` — writing kit: a shared writing skill, a personal chat layout, two brief skills (4 skills + 1 SessionStart hook)
 - `export/` — generated apm packages, one per plugin, for Codex and other apm targets (`scripts/apm-export.ts`, `tests/apm-export.test.ts`, `.github/workflows/apm-export.yml`)
 - `plugins/voice-call/` — full-duplex voice companion pinned to one Claude pane (1 mod + daemon/CLI script + agterm keymap snippet, macOS + agterm only)
 - `plugins/video-reader/` — fetch, transcribe and read one video of any length from a URL or file (1 skill + script)
