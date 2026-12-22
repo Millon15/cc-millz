@@ -1,6 +1,9 @@
 ---
 name: revmux-kit
-description: Bootstrap or tune revmux's project layer in the current repo — `.revmux/config` (default profile, xhigh-safe timeouts), a `profile.md` template, and the codex sol xhigh / claude fable rosters `sol-panel`, `sol-final`, `fable-panel`, `fable-final`. Use when a repo has no `.revmux/`, when revmux rounds time out at 20m, when the user wants "sol xhigh" or "no codex" reviews, or when another skill (ralphex-revmux) needs these profiles present.
+description: >-
+  Bootstrap or tune revmux's project layer (`.revmux/config`, a `profile.md` template, the sol and fable panels). Use
+  when a repo has no `.revmux/`, revmux rounds time out at 20m, the user wants "sol xhigh" or "no codex" reviews, or
+  another skill needs these profiles.
 ---
 # revmux-kit
 

@@ -1,12 +1,9 @@
 ---
 name: skill-discovery
 description: >-
-  Use when deciding whether a capability already exists before authoring a new
-  skill, command, or agent — "is there a skill for X", "find a skill", "does a
-  plugin already do this", "what should I install for X", or any
-  /toolsmith:create Phase 0 reuse check. Carries the search ladder (project,
-  user, installed plugins, marketplaces, skills.sh, GitHub), the quality rubric,
-  and the adoption table that turns a hit into an installed or vendored tool.
+  Find out whether a capability already exists before authoring a skill, command or agent: project, user, installed
+  plugins, marketplaces, skills.sh, GitHub. Use on "is there a skill for X", "find a skill", "what should I install
+  for X", and in /toolsmith:create Phase 0.
 ---
 
 # Skill Discovery

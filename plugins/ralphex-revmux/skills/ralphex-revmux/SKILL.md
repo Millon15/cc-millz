@@ -1,6 +1,9 @@
 ---
 name: ralphex-revmux
-description: Wire revmux in as the external reviewer of ralphex and run the two-stage shape (`--tasks-only` then `--external-only`) that skips ralphex's own multi-lane review loops. Use when setting up ralphex + revmux in a repo, when a ralphex run needs its review preflight (codex auth, revmux, profile) checked before launch, when asked why a ralphex run took hours in review, or when another skill needs the glue script's env contract (RALPHEX_REPOS, RALPHEX_BASELINE_SHA, RALPHEX_NO_CODEX).
+description: >-
+  Wire revmux in as ralphex's external reviewer and run the two stages, `--tasks-only` then `--external-only`. Use
+  when setting up ralphex with revmux, checking the review preflight, asking why a ralphex run took hours in review,
+  or needing the glue script's RALPHEX_* env contract.
 ---
 # ralphex-revmux
 

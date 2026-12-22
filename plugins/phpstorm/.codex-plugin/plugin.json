@@ -1,6 +1,6 @@
 {
   "name": "phpstorm",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Drive PhpStorm's MCP server for inspections, rename refactoring and a live Xdebug debugger loop (breakpoints, frames, expression evaluation, state mutation) against local or Dockerised PHP; code search stays on rg. /phpstorm:setup-xdebug and scripts/xdebug-doctor.sh diagnose the wiring behind that loop, reading the project's services from a committed .xdebug-doctor.json.",
   "author": {
     "name": "Millon15"

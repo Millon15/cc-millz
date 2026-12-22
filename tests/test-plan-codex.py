@@ -50,7 +50,7 @@ class PlanCodexPackageTests(unittest.TestCase):
     def test_standalone_copy_has_both_manifests_and_native_prompt_references(self):
         codex = json.loads((self.plugin / ".codex-plugin" / "plugin.json").read_text())
         claude = json.loads((self.plugin / ".claude-plugin" / "plugin.json").read_text())
-        self.assertEqual((codex["name"], codex["version"]), ("plan", "0.3.0"))
+        self.assertEqual((codex["name"], codex["version"]), ("plan", "0.3.1"))
         self.assertEqual(claude["version"], codex["version"])
         self.assertEqual(codex["skills"], "./skills/")
         skill_path = self.plugin / "skills" / "research" / "SKILL.md"

@@ -1,68 +1,140 @@
 ---
 name: unslop
-description: Cut AI tells from any writing with the 31 numbered patterns and the self-audit. Use before any prose leaves you (chat reply, commit message, PR body, code comment, doc, Slack/Jira/Linear body), on "unslop", "de-AI this", "make it sound human", or when another skill (unslop-kit:unslop-formatting, a project outbound skill) needs pass 1. Verbatim body of pstack unslop (MIT, Lauren Tan), kept model-invocable; refresh with scripts/sync-unslop.sh.
+description: >-
+  Cut AI tells, pin claims to exact references, and lay out chat replies. Use before any prose leaves you (reply,
+  commit, PR, comment, doc, Slack, Jira, Linear), on "unslop", "de-AI this", "make it sound human", "format this",
+  "my format", or when another skill needs the wording pass.
 ---
-<!-- vendored from cursor/plugins pstack/skills/unslop/SKILL.md @ 71ed0d1076fe on 2026-09-08 by scripts/sync-unslop.sh; edit upstream, then re-sync -->
 
 # Unslop
 
-Edit text to remove AI patterns.
+Three passes in order. Every text takes 1 and 2. Only chat replies take 3, and only when the unslop-kit hook is on or
+the user asks for this format (loading the old name `unslop-kit:unslop-formatting` for a reply is asking). On conflict: the surface's own rules (an outbound, commit or PR skill) > layout >
+precision > wording.
 
-## Process
+Credits: wording from pstack `unslop` (Lauren Tan), precision from cc-thingz `writing-style` (Umputun), both MIT, edited
+here. Notices: `THIRD_PARTY_LICENSES.md` beside this file.
 
-1. Scan for the patterns below.
-2. Rewrite. Preserve meaning, match intended tone.
-3. Self-audit: "What makes this obviously AI generated?" Fix remaining tells.
+## Pass 1: wording
 
-## Patterns to detect and fix
+Scan for the patterns, rewrite, keep the meaning and the intended tone. Then ask "what makes this obviously AI
+generated?" and fix what is left. Numbers are stable ids that other skills cite; a removed rule leaves a gap.
 
-Rule numbers are stable ids that other skills cite. A removed rule leaves a gap.
+3. **Superficial -ing phrases** ("highlighting", "ensuring", "showcasing"). Delete, or expand with a real source.
+5. **Vague attribution** ("experts believe"). Name the source or delete.
+7. **AI vocabulary**: additionally, comprehensive, crucial, delve, enhance, foster, intricate, landscape, moreover,
+   pivotal, robust, seamless, showcase, streamline, tapestry, testament, underscore, vibrant. Use plain words.
+8. **Fancy "is"** ("serves as", "boasts", "features"). Say "is" or "has".
+9. **"Not just X, but Y."** State the point.
+10. **Rule of three.** Use the natural number of items.
+11. **Synonym cycling.** Pick one term and repeat it.
+12. **False ranges** ("from X to Y" off any scale). List the topics.
+13. **Em dashes.** None. Use a period or comma, never parentheses, en dashes or hyphens as a substitute.
+14. **Colon as a mid-sentence connector.** Keep colons for lists and examples.
+15. **Boldface overuse.** Not every noun or acronym.
+16. **Inline-header lists.** `**Label:** restating the line` is the tell. A bold lead-in that ends in a period and adds
+    new detail is fine.
+17. **Title Case headings.** Sentence case.
+18. **Decorative emojis.** Remove.
+19. **Curly quotes.** Straight quotes.
+20. **Chatbot phrases** ("I hope this helps", "Let me know if", "Certainly!"). Remove.
+22. **Sycophancy** ("Great question!"). Answer.
+23. **Filler** ("in order to", "due to the fact that", "it is important to note that", "moving forward"). Cut.
+24. **Hedging** ("could potentially possibly"). One "may", or state it.
+25. **Generic conclusions** ("the future looks bright"). A plan or a fact.
+26. **Abstract metaphor nouns**: substrate, wedge, vector, surface, harness, scaffolding, primitive, paradigm, ratchet,
+    gold-plating, north star, flywheel, endgame. Use the concrete word: "base", "way", "the last phase".
+27. **Say what it does, not how it feels.** "The database stays close at hand" becomes "`.toSQL()` returns the exact
+    string sent to the database". A sentence that would fit any project's docs says nothing: cut it.
+28. **Dense sentences.** One idea each; split what makes the reader backtrack.
+29. **Active voice.** Name the actor: "the compiler validates queries". Passive only when the actor does not matter.
+30. **Adverbs.** Use a stronger verb or the number: "significantly improves" becomes the measured delta.
+31. **The plain word**: "use" for utilize and leverage, "help" for facilitate, "many" for numerous, "decide" for make a
+    decision.
+32. **Mannered prose**: aphorisms, fragments for effect, personified code ("the plan holds it"), figurative verbs
+    ("rides along"). Say what you mean.
+33. **Over-compression**: dropped articles, verbless fragments, arrows and abbreviations the reader must decode. Write
+    whole sentences.
 
-### Content
+## Pass 2: precision
 
-3. **Superficial -ing phrases.** "highlighting...", "ensuring...", "reflecting...", "showcasing...", "fostering...". Delete or expand with real sources.
-5. **Vague attributions.** "Experts believe", "Industry reports suggest", "Some critics argue". Name the source or delete.
+- **Exact references.** A claim about code, a run, a PR or a ticket carries `path:line`, PR `#n`, a commit or a link.
+  A plan-internal label ("§2", "Guard 1") also gets the file and line it lives at.
+- **Identities.** Name the finding, test or comment under discussion so the reader can look it up: finding R2-3,
+  `test/prune.bats:31`, the comment id as a link.
+- **Verdict first, flat.** State the problem before the evidence: "worse than R2-3 claimed", not "unsettled me".
+- **Order per item**: problem, what was done, proof.
+- **Own corrections in first person.** "I ranked this low; the probe proves I was wrong."
+- **Uncertainty named, with the check that closes it.** "The `stat -c` branch never ran here; a Linux CI run settles
+  it." In a chat reply, mark an unverified claim `[ASSUMPTION]`.
+- **Direct.** Yes or no first when the question allows it. Do not restate the question, soften criticism, add
+  pleasantries or announce what the text is about to say.
 
-### Language
+Commits, PR text, tickets and review comments stay brief and technical. A README, public docs and release notes use full,
+professional English.
 
-7. **AI vocabulary.** Additionally, crucial, delve, enduring, enhance, fostering, garner, interplay, intricate, landscape (abstract), pivotal, showcase, tapestry (abstract), testament, underscore, vibrant. Replace with plain words.
-8. **Fancy ways to say "is".** "serves as", "stands as", "boasts", "features". Just say "is" or "has".
-9. **"Not just X, but Y."** State the point directly instead.
-10. **Rule of three.** Forcing ideas into groups of three. Use the natural number.
-11. **Synonym cycling.** Protagonist, main character, central figure, hero all in one paragraph. Pick one, repeat it.
-12. **False ranges.** "from X to Y" where X and Y aren't on a meaningful scale. List topics directly.
+## Pass 3: layout, chat replies only
 
-### Style
+A reply shaped by `unslop-kit:cto-brief` or `unslop-kit:human-brief` skips this pass.
 
-13. **Em dash overuse.** Avoid em dashes entirely. Use periods or commas only (no parentheses, no en dashes, no hyphen-as-dash substitutes). If a thought needs separation, end the sentence or use a comma.
-14. **Colon overuse.** Colons are fine before a list or example. Not as mid-sentence connectors. "If you're coming from traditional automation: instead of registering event handlers, you describe conditions" adds nothing with the colon. Rewrite to let the point stand on its own without comparison framing. "Describing when the scheduler should fire works best as plain English." Same meaning, no crutch punctuation.
-15. **Boldface overuse.** Don't bold every proper noun or acronym.
-16. **Inline-header lists.** The tell is a bold label and colon that restates the line: "**Performance:** Performance improved...". Convert those to prose. A bold lead-in that ends in a period, names the item, and is followed by genuinely new detail ("**Schema in TypeScript.** Tables live in one file.") is fine, not a tell.
-17. **Title case headings.** Use sentence case.
-18. **Decorative emojis.** Remove from headings and bullets.
-19. **Curly quotes.** Replace with straight quotes.
+1. An English Coach block, when the user's rules ask for one, comes first and is never rewritten.
+2. **TL;DR**: a bold lead-in and one to three sentences, conclusion first.
+3. **Agent pushback and tradeoffs**, below the TL;DR in that order. On a design or recommendation turn, always ask
+   "what specific objection could change the decision?" The check is mandatory, the headings are not: no objection means
+   no heading and no "none" line, and a status, lookup or done report gets neither.
+   `**Agent pushback.**` names the challenged premise with a ref, what goes wrong, and what to change or check first.
+   `**Tradeoffs.**` gives a distinct cost of the chosen and the rejected option. At most 3 lines each, plain prose.
+   An agreed design is built as agreed; reopen it only on new evidence that invalidates the decision, before acting.
+4. **Body: figure-paragraphs** separated by `---`, each in this order:
+   - claim line: one emoji, bold, ends in a period;
+   - at most two sentences of prose;
+   - at most one table, small and numeric: cells hold a number, an id or a few words;
+   - at least one visual: an italic caption (`*Fig n: what it shows (refs)*`) above ASCII art drawn by hand in a plain
+     fence, shape from "Drawing the visual";
+   - a ledger of 2 to 7 `>` lines, one fact or ref per line.
 
-### Communication artifacts
+   A large report opens with one annotated map whose ①-④ markers key the paragraphs that follow.
+5. Two or more things compared on two or more attributes, or clustered numbers, go in a table, not prose.
+6. Anything runnable or literal goes in a fenced block with a language tag.
+7. A recap only past about forty lines.
 
-20. **Chatbot phrases.** "I hope this helps!", "Let me know if...", "Of course!", "Certainly!", "Found the smoking gun!" Remove.
-22. **Sycophantic tone.** "Great question! You're absolutely right!" Respond directly.
+Pass 3 overrides pass 1 in chat only: the bold claim line (15, 16) and one emoji per claim line or heading (18) are the
+convention. Rules 13 and 17 stand.
 
-### Filler
+### Drawing the visual
 
-23. **Filler phrases.** "In order to" becomes "To". "Due to the fact that" becomes "Because". "It is important to note that" gets deleted.
-24. **Excessive hedging.** "could potentially possibly be argued that it might" becomes "may".
-25. **Generic conclusions.** "The future looks bright." State specific plans or facts.
+One shape per content kind. Label every edge, cross none, stay under 100 columns.
 
-### Jargon
+| Content | Shape |
+| --- | --- |
+| Decision tree, resolution order | branch rail: `├─ label ─▶ outcome`, `└─ label`, `▼` into the next level |
+| Lifecycle, state machine | state rail: `[a] ──event──▶ [b]`, one line per path |
+| Actor flow, request and response | sequence rail: a column per actor, `│` lifelines, `──msg──▶` arrows |
+| Systems, money flows, topology | box map: `┌─┐ │ └─┘` boxes, labelled arrows, ①-④ keyed to paragraphs |
+| Magnitudes, shares, timings | bar: `████▌ 12.4s  label`, one row per item, one scale |
+| Dependency graph with fan-in | edge list by layer: `layer  node ──▶ dep · dep` |
 
-26. **Abstract metaphor nouns.** Substrate, wedge, vector, locus, vantage, nexus, primitive (as noun), harness (as metaphor), surface (as in "API surface"), bedrock, scaffolding (as metaphor), modality, paradigm, gold-plating, ratchet (as metaphor), evacuate (for moving code), endgame, north star, flywheel. These read as technical but usually have a plainer concrete word. "Substrate" becomes "base". "Wedge in" becomes "add". "Vector" becomes "way" or "method". "Gold-plating" becomes "more than the job needs". "Ratchet" becomes the mechanism's real name or "a limit that only tightens". "Evacuate" becomes "move out". "Endgame" becomes "the last phase". Pick the concrete word.
+```text
+config at repo root
+   ├─ key present ──▶ use it
+   └─ absent
+        ▼
+      detect   Makefile · package.json
+        ├─ hit ─────▶ use it
+        └─ miss ────▶ skip, one-line reason
+```
 
-### Plain speech
+### Terminal rendering
 
-27. **Say what it does, not how it feels.** "the database stays close at hand", "SQL you can read", "types that follow your schema" name a feeling. The fix names the mechanism or a number: "`.toSQL()` returns the exact string sent to the database", "a column rename fails the build". Ask what the sentence tells the reader to do or know, then write that. If you can't restate it as a concrete instruction, fact, or number, cut it. One more check: if the sentence could appear unchanged in another project's docs, it says nothing about this one. Cut it.
-28. **Shorten or split dense sentences.** If the reader has to backtrack to parse a sentence, break it in two or drop clauses. One idea per sentence.
-29. **Active voice.** Prefer it. Catch "is/are/was/were + past participle" and name the actor: "queries are validated" becomes "the compiler validates queries", "the file is parsed by the loader" becomes "the loader parses the file". Passive is fine only when the actor is unknown or genuinely doesn't matter.
-30. **Cut adverbs, or use a stronger verb.** "runs quickly" becomes "is fast" or the number. "significantly improves" becomes the measured delta. An adverb propping up a weak verb means the verb is wrong.
-31. **Prefer the plain word.** "utilize" becomes "use", "leverage" becomes "use", "facilitate" becomes "help", "numerous" becomes "many", "in the event that" becomes "if". The fancier synonym is rarely clearer.
-32. **Mannered prose.** Metaphor or flourish where a literal phrase exists: aphorisms ("wire it or delete it"), rhetorical fragments for effect, personified code ("the plan holds it"), figurative verbs ("rides along", "stands on"), stock framing phrases. "A dial worth turning" becomes "a parameter worth varying". Say what you mean. Rule 26 covers the metaphor nouns.
-33. **Over-compression.** Dropped articles, verbless fragments, symbol-speak, and abbreviations that make the reader decode instead of read. "Parser rejects bad date → exit 2, no write" becomes "The parser rejects a bad date, exits with code 2, and writes nothing." Write whole sentences with their articles and verbs, and spell out arrows and abbreviations.
+- Tables, fences and visuals sit at column zero with a blank line on each side; inside a bullet they break.
+- No nested lists. No mermaid: the terminal prints its source.
+- Ledger lines are plain `> `; never type a bar glyph (`▎`, `▌`) in one and never nest `> >`.
+- Hard-wrap every line at 120 columns: break prose at a word, continue a ledger line on its own `>` line, drop columns
+  from a wide table, redraw a wide visual.
+
+## Send-check
+
+- Passes 1 and 2 ran on this text: no em dash, no chatbot closer, every claim carries a ref or `[ASSUMPTION]`.
+- Chat reply in this format: English block first, TL;DR before details, objection check done, no empty heading.
+- Each body paragraph has its claim line, at most two sentences, a captioned ASCII visual in a fence and a ledger. A
+  large report opens with its map. No nested list, no mermaid, no line over 120.

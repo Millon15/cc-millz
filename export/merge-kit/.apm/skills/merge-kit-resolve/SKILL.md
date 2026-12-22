@@ -1,5 +1,5 @@
 ---
-description: "Resolve the conflicts of a merge or a rebase in any repository. Reads the repo map, the forge CLI and the test command from the project profile, auto-resolves the hunks a stated fact settles, walks the ambiguous ones one at a time, and proves before committing that nothing on the target was silently reverted.\n"
+description: "Resolve merge or rebase conflicts in any repository: settle the hunks a stated fact decides, walk the ambiguous ones one at a time, and prove before committing that nothing on the target was silently reverted."
 argument-hint: "<repo> | <repo> <pr-number> | <repo> local <feature> <target> [merge|rebase] [--strict]"
 name: "merge-kit-resolve"
 ---

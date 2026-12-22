@@ -1,6 +1,9 @@
 ---
 name: ralphex-optimizer
-description: Turns a ralphex-result-reporter report into a short, numbered list of optimization proposals for the review process and the task-execution process — each with the number behind it, the file it would change, and how the next run would prove it worked. Proposes only, edits nothing. Spawn right after ralphex-result-reporter. Keywords - ralphex optimizer, review process, wall clock, lanes, rounds.
+description: >-
+  Turns a ralphex-result-reporter report into a short numbered list of proposals for the review and task-execution
+  process, each with its number, the file it would change and how the next run would prove it. Edits nothing. Spawn
+  right after ralphex-result-reporter.
 model: opus
 tools: Bash, Read, Glob, Grep, Write
 ---

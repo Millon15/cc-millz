@@ -1,38 +1,92 @@
 #!/usr/bin/env bats
+# tests/test-unslop-kit-head.bats: the contract of the one writing skill and of
+# the SessionStart hook that loads it.
 
 load helpers/common
 
 setup() {
+	setup_tmp
 	KIT="${BATS_TEST_DIRNAME}/../plugins/unslop-kit"
-	SKILL="${KIT}/skills/unslop-formatting/SKILL.md"
+	SKILL="${KIT}/skills/unslop/SKILL.md"
 	HOOK="${KIT}/scripts/session-start-unslop.sh"
-	HEAD_RULES="$(sed -n '/^### Agent pushback and tradeoffs$/,/^### /p' "${SKILL}" | tr -s '[:space:]' ' ')"
+	HEAD_RULES="$(sed -n '/^3\. \*\*Agent pushback and tradeoffs\*\*/,/^4\. /p' "${SKILL}" | tr -s '[:space:]' ' ')"
+	export CLAUDE_CONFIG_DIR="${TMP}/config"
+	mkdir -p "${CLAUDE_CONFIG_DIR}"
+	unset UNSLOP_HOOK CLAUDE_CODE_ENTRYPOINT
 }
 
-@test "Pass 3 puts Agent pushback and Tradeoffs after the TL;DR in that order" {
-	run grep -E '^[0-9]+\. TL;DR.*Agent pushback.*Tradeoffs' "${SKILL}"
-	assert_status 0
+teardown() { teardown_tmp; }
+
+directive() { UNSLOP_HOOK=force bash "${HOOK}" </dev/null | jq -r '.hookSpecificOutput.additionalContext'; }
+
+@test "the layout puts Agent pushback and Tradeoffs after the TL;DR in that order" {
+	assert_contains "$(tr -s '[:space:]' ' ' <"${SKILL}")" '**TL;DR**: a bold lead-in'
+	assert_contains "${HEAD_RULES}" 'below the TL;DR in that order'
 	assert_contains "${HEAD_RULES}" '**Agent pushback.**'
 	assert_contains "${HEAD_RULES}" '**Tradeoffs.**'
 }
 
-@test "Pass 3 requires the objection check on design or recommendation turns" {
+@test "the layout requires the objection check on design or recommendation turns" {
 	assert_contains "${HEAD_RULES}" 'On a design or recommendation turn'
 	assert_contains "${HEAD_RULES}" 'what specific objection could change the decision?'
 	assert_contains "${HEAD_RULES}" 'The check is mandatory'
 }
 
-@test "Pass 3 omits empty headings and none lines" {
+@test "the layout omits empty headings and none lines" {
 	assert_contains "${HEAD_RULES}" 'no heading and no "none" line'
-	assert_contains "${HEAD_RULES}" 'A status, lookup or done report gets neither heading'
+	assert_contains "${HEAD_RULES}" 'a status, lookup or done report gets neither'
 }
 
-@test "Pass 3 reopens an agreed decision only on invalidating new evidence" {
+@test "the layout reopens an agreed decision only on invalidating new evidence" {
 	assert_contains "${HEAD_RULES}" 'only on new evidence that invalidates the decision'
 	assert_contains "${HEAD_RULES}" 'before acting'
 }
 
-@test "SessionStart names both conditional headings after the TL;DR" {
-	assert_contains "$(tr -s '[:space:]' ' ' <"${HOOK}")" \
-		'TL;DR, then Agent pushback and Tradeoffs when they have content, then per paragraph'
+@test "every cited rule number and shape keeps its id" {
+	local wording
+	wording="$(sed -n '/^## Pass 1/,/^## Pass 2/p' "${SKILL}")"
+	for n in 3 5 7 8 9 10 11 12 13 14 15 16 17 18 19 20 22 23 24 25 26 27 28 29 30 31 32 33; do
+		grep -qE "^${n}\. \*\*" <<<"${wording}" || { echo "rule ${n} is missing"; return 1; }
+	done
+	for shape in 'branch rail' 'state rail' 'sequence rail' 'box map' 'bar:' 'edge list'; do
+		grep -qF "${shape}" "${SKILL}" || { echo "shape ${shape} is missing"; return 1; }
+	done
+	grep -q '^### Drawing the visual$' "${SKILL}"
+}
+
+@test "every body paragraph needs a captioned visual, and a large report opens with a map" {
+	local flat check
+	flat="$(tr -s '[:space:]' ' ' <"${SKILL}")"
+	check="${flat##*## Send-check}"
+	assert_contains "${flat}" 'at least one visual: an italic caption'
+	assert_contains "${flat}" 'A large report opens with one annotated map'
+	assert_contains "${check}" 'a captioned ASCII visual in a fence'
+	assert_contains "${check}" 'A large report opens with its map'
+}
+
+@test "the skill stays small and ships both license notices" {
+	[ "$(wc -c <"${SKILL}")" -le 10000 ]
+	grep -q 'Copyright (c) 2026 Lauren Tan' "${KIT}/skills/unslop/THIRD_PARTY_LICENSES.md"
+	grep -q 'Copyright (c) 2026 Umputun' "${KIT}/skills/unslop/THIRD_PARTY_LICENSES.md"
+}
+
+@test "the old name forwards to the one skill" {
+	assert_contains "$(cat "${KIT}/skills/unslop-formatting/SKILL.md")" 'Skill(skill="unslop-kit:unslop")'
+	[ "$(wc -c <"${KIT}/skills/unslop-formatting/SKILL.md")" -le 1200 ]
+}
+
+@test "the hook asks for exactly one Skill call in at most 1,200 bytes" {
+	run directive
+	assert_status 0
+	[ "$(grep -o 'Skill(skill=' <<<"${output}" | wc -l)" -eq 1 ]
+	assert_contains "${output}" 'Skill(skill="unslop-kit:unslop")'
+	assert_contains "$(tr -s '[:space:]' ' ' <<<"${output}")" 'TL;DR, then Agent pushback and Tradeoffs when they have content'
+	[ "$(wc -c <<<"${output}")" -le 1200 ]
+}
+
+@test "the hook is silent without the opt-in and in headless sessions" {
+	[ -z "$(bash "${HOOK}" </dev/null)" ]
+	echo 1 >"${CLAUDE_CONFIG_DIR}/unslop-kit.mode"
+	[ -n "$(bash "${HOOK}" </dev/null)" ]
+	[ -z "$(CLAUDE_CODE_ENTRYPOINT=sdk-cli bash "${HOOK}" </dev/null)" ]
 }

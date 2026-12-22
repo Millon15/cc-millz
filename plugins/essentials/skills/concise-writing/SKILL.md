@@ -1,13 +1,9 @@
 ---
 name: concise-writing
-description: >
-  The compression procedure — how to cut correct-but-long prose down to its load-bearing facts.
-  The fact test, merge-repeats-upward, and a hard stop condition.
-  Style floor for code comments, commit messages, PR descriptions and team-visible sends.
-when_to_use: >
-  Load BEFORE writing any docblock, code comment, commit message, PR description, Slack/Jira
-  body, or ticket comment. Also on: shorten, tighten, trim, condense, "make it concise",
-  "too verbose", or reviewing text that reads bloated.
+description: >-
+  Cut correct but long prose down to the facts it needs, with a fact test and a hard stop. Load BEFORE writing any
+  docblock, code comment, commit message, PR description, Slack or Jira body or ticket comment, and on "shorten",
+  "tighten", "make it concise", "too verbose".
 ---
 
 # Concise Writing

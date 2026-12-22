@@ -1,6 +1,6 @@
 ---
 name: "video-reader"
-description: "Use when the user shares a video — a local file or a public URL from any site yt-dlp supports (YouTube, Vimeo, a conference archive, a direct .mp4), of any length — and wants it fetched, transcribed, summarized or discussed: \"watch this\", \"what does she say at 12:30\", \"summarize this talk\", \"read the slide at the end\". Also for follow-up questions on a video already fetched this session. Covers yt-dlp acquisition with provenance, captions-first transcription with local speech-to-text as the fallback, time-sampled frames with indexed contact sheets, chapters, and dense frame windows on demand."
+description: "Fetch, transcribe, summarize or discuss a video of any length, from a local file or a URL yt-dlp supports (YouTube, Vimeo, a direct .mp4). Use on \"watch this\", \"what does she say at 12:30\", \"summarize this talk\", \"read the slide at the end\", and for follow-ups on a video already fetched."
 ---
 
 Set SKILL_DIR to the absolute directory containing this SKILL.md before running bundled commands. Keep the working directory at the target project; bundled paths are resolved from SKILL_DIR.

@@ -1,6 +1,9 @@
 ---
 name: codex-workflow-worker
-description: Thin wrapper that starts ONE tracked Codex job through the codex-job adapter and returns its handle, or makes one bounded collect call on a handle it is given. The gpt worker body for Workflow scripts and Agent fan-outs; the parent collects every handle. Spawn with a brief file path or a handle; label the spawn `codex:<task>`; use worktree isolation for write jobs. Keywords - codex, gpt, fan-out, workflow worker, second tier, codex-job.
+description: >-
+  Starts ONE tracked Codex job through the codex-job adapter and returns its handle, or makes one bounded collect call
+  on a given handle. Spawn it as the gpt worker of a Workflow or Agent fan-out, with a brief file path or a handle, in
+  a worktree for write jobs.
 model: opus
 tools: Bash, Read
 ---

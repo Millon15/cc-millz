@@ -1,9 +1,8 @@
 ---
-description: >
-  Forensic check that a merge, rebase or squash did not silently revert work that
-  landed on the target after the fork point. Reads the repo map and the forge CLI
-  from the project profile, runs the analysis against the fork point rather than
-  the previous commit, and reports a per-file verdict with the exact lines lost.
+description: >-
+  Forensic check that a merge, rebase or squash did not silently revert work that landed on the target after the fork
+  point. Compares against the fork point, not the previous commit, and reports a verdict per file with the exact lines
+  lost.
 argument-hint: <repo> <merge-commit> | <repo> <pr-number> | <repo> --in-progress [--fork <ref>] [--source <branch>]
 ---
 

@@ -1,9 +1,7 @@
 ---
-description: >
-  Author a new agent dev tool — a skill, command, subagent, rule, script or hook —
-  in whatever agent-config layout this project uses. Searches what already exists
-  before anything is written, runs a design dialogue, fills the scaffolds for this
-  layout, lints each layer, checks the name for collisions, and syncs only when the
+description: >-
+  Author a new agent dev tool (skill, command, subagent, rule, script or hook) in this project's agent-config layout:
+  search what exists, agree the design, fill the scaffolds, lint each layer, check name collisions, sync if the
   project has a sync step.
 argument-hint: <tool-name or short description> [--no-remote]
 disable-model-invocation: true

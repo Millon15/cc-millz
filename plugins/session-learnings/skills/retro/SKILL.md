@@ -1,6 +1,9 @@
 ---
 name: retro
-description: Read past Claude and Codex sessions in full with subagents and distill what they show into an id'd fix list. Use when the user asks to search, read or analyze earlier sessions or runs of a command ("read my recent sessions", "retro of the last /feature runs", "what went wrong in session X") to learn from them or to design a new workflow.
+description: >-
+  Read past Claude and Codex sessions in full with subagents and distill them into a numbered fix list. Use when the
+  user asks to read or analyze earlier sessions or command runs: "read my recent sessions", "retro of the last
+  /feature runs", "what went wrong in session X".
 argument-hint: "<topic regex | session ids…> [--since D] [--until D] [--command <name>] [--codex] [--design] [--slug <s>]"
 allowed-tools: Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/sl-retro.sh *), Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/sl-retro.sh" *), Bash(bash ${CLAUDE_PLUGIN_ROOT}/scripts/sl-redact.sh *), Bash(bash "${CLAUDE_PLUGIN_ROOT}/scripts/sl-redact.sh" *)
 ---

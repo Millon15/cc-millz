@@ -1,13 +1,9 @@
 ---
 name: q-sql
-description: >
-  Run SQL queries on CSV, TSV, delimited files, command output or sqlite files with harelba's
-  `q` CLI (3.x). Use for filtering, grouping, aggregating or joining these sources with SQL, and
-  for troubleshooting a `q` command that returns wrong columns, wrong types or an error.
-when_to_use: >
-  Load BEFORE running or writing any `q "select ..."` command, or when the task is "SQL over a
-  CSV/TSV/log/command output" and q is on PATH. Trigger on: q, harelba, text as data,
-  sql on csv, query this csv, group by this file, join two csv files, .qsql, .qrc.
+description: >-
+  Run SQL on CSV, TSV, log, command output or sqlite files with harelba's `q` CLI. Load BEFORE writing any `q "select
+  ..."` command, for "sql on csv", "query this csv", "group by this file", "join two csv files", or when q returns
+  wrong columns, wrong types or an error.
 ---
 
 # q-sql

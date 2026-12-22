@@ -1,6 +1,6 @@
 ---
 name: "idea-config"
-description: "Read, diagnose and hand-edit a JetBrains project's `.idea/` directory (PhpStorm, GoLand, PyCharm, IntelliJ IDEA, WebStorm, any IntelliJ-platform IDE). Use when folders show grey or unversioned in the IDE, a nested git repo is missing from the Git tool window, namespaces or source roots resolve wrong, a module path went stale after a rename, or when adding run configurations, debugger servers, path mappings, interpreters or SDKs by editing `.idea/*.xml`, `*.iml` or `.run/*.run.xml`."
+description: "Read, diagnose and hand-edit a JetBrains project's `.idea/` (PhpStorm, IntelliJ, any such IDE). Use when folders show grey or unversioned, a nested git repo is missing, source roots or module paths are wrong, or when adding run configurations, debug servers, path mappings or interpreters."
 ---
 
 Set SKILL_DIR to the absolute directory containing this SKILL.md before running bundled commands. Keep the working directory at the target project; bundled paths are resolved from SKILL_DIR.

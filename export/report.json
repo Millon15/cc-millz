@@ -10,7 +10,7 @@
     },
     {
       "name": "codex-delegation",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "included": [],
       "skipped": [
         {
@@ -30,7 +30,7 @@
     },
     {
       "name": "essentials",
-      "version": "0.8.0",
+      "version": "0.8.1",
       "included": [
         {
           "source": "skills/code-style/SKILL.md",
@@ -114,7 +114,7 @@
     },
     {
       "name": "idea-config",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "included": [
         {
           "source": "skills/idea-config/SKILL.md",
@@ -136,7 +136,7 @@
     },
     {
       "name": "merge-kit",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "included": [
         {
           "source": "commands/resolve.md",
@@ -163,7 +163,7 @@
     },
     {
       "name": "peer-chat",
-      "version": "0.19.1",
+      "version": "0.19.2",
       "included": [],
       "skipped": [
         {
@@ -203,7 +203,7 @@
     },
     {
       "name": "phpstorm",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "included": [
         {
           "source": "skills/phpstorm-debug/SKILL.md",
@@ -235,7 +235,7 @@
     },
     {
       "name": "plan",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "included": [],
       "skipped": [
         {
@@ -251,7 +251,7 @@
     },
     {
       "name": "ralphex-revmux",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "included": [],
       "skipped": [
         {
@@ -267,7 +267,7 @@
     },
     {
       "name": "revmux-kit",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "included": [
         {
           "source": "skills/revmux-kit/SKILL.md",
@@ -304,7 +304,7 @@
     },
     {
       "name": "session-learnings",
-      "version": "0.4.2",
+      "version": "0.4.3",
       "included": [],
       "skipped": [
         {
@@ -338,7 +338,7 @@
     },
     {
       "name": "toolsmith",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "included": [],
       "skipped": [
         {
@@ -370,8 +370,16 @@
     },
     {
       "name": "unslop-kit",
-      "version": "0.14.0",
+      "version": "0.15.0",
       "included": [
+        {
+          "source": "skills/cto-brief/SKILL.md",
+          "name": "unslop-kit-cto-brief",
+          "assets": [
+            "LICENSE.apm-export",
+            "SKILL.md"
+          ]
+        },
         {
           "source": "skills/human-brief/SKILL.md",
           "name": "unslop-kit-human-brief",
@@ -385,24 +393,24 @@
           "name": "unslop-kit-unslop",
           "assets": [
             "LICENSE.apm-export",
+            "SKILL.md",
+            "THIRD_PARTY_LICENSES.md"
+          ]
+        },
+        {
+          "source": "skills/unslop-formatting/SKILL.md",
+          "name": "unslop-kit-unslop-formatting",
+          "assets": [
+            "LICENSE.apm-export",
             "SKILL.md"
           ]
         }
       ],
-      "skipped": [
-        {
-          "source": "skills/cto-brief/SKILL.md",
-          "reason": "referenced skill unslop-kit:unslop-formatting was skipped: SKILL.md: requires the original host's Skill invocation tracking"
-        },
-        {
-          "source": "skills/unslop-formatting/SKILL.md",
-          "reason": "SKILL.md: requires the original host's Skill invocation tracking"
-        }
-      ]
+      "skipped": []
     },
     {
       "name": "video-reader",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "included": [
         {
           "source": "skills/video-reader/SKILL.md",

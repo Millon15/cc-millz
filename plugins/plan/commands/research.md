@@ -1,11 +1,8 @@
 ---
-description: >
-  Answer a question with empirical proof. Dispatches answer-researcher (facts with
-  file:line citations), drafts falsifiable hypotheses in the main thread, then dispatches
-  answer-proover (runnable artifacts under tmp/a/<slug>/ that try to DISPROVE each claim).
-  The answer tags every claim PROVEN, DISPROVED, INCONCLUSIVE, READ-ONLY or ASSUMPTION and
-  never inflates confidence. Use for "is it true that", "does X happen when Y", "prove it",
-  or whenever a design argument rests on a claim about runtime behaviour.
+description: >-
+  Answer a question with empirical proof: gather cited facts, draft falsifiable hypotheses, then run artifacts that
+  try to disprove each. Every claim is tagged PROVEN, DISPROVED or weaker. Use for "is it true that", "does X happen
+  when Y", "prove it", or a design resting on runtime behaviour.
 argument-hint: <question or claim to prove>
 allowed-tools: >-
   Read, Bash(rg:*), Bash(git log:*), Bash(git diff:*), Bash(git show:*),

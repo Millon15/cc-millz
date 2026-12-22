@@ -1,5 +1,100 @@
 # Changelog
 
+## unslop-kit v0.15.0 - 2026-12-21
+
+### Changed
+
+- `unslop-kit:unslop` now holds all three passes: wording, precision and the chat layout. It is 8 KB, where the three
+  skills it replaces were 26 KB and three Skill calls. Rule numbers 3-33, the shape table and the send-check are kept.
+- The layout pass applies only when the hook is on or the user asks for the format, so a caller that loads the skill for
+  wording does not inherit the reply format.
+- `unslop-kit:unslop-formatting` is a short alias that forwards to `unslop-kit:unslop`, until every caller has moved.
+- The SessionStart hook asks for one Skill call instead of three, in a directive of at most 1,200 bytes. The opt-in and
+  the silence in headless sessions are unchanged.
+- `review@umputun-cc-thingz` is no longer needed. Both upstream MIT notices ship in
+  `skills/unslop/THIRD_PARTY_LICENSES.md`.
+- `human-brief` and `cto-brief` have shorter descriptions and refer to the one skill.
+
+### Removed
+
+- `scripts/sync-unslop.sh`: the text is edited here and is no longer a byte copy of the original.
+
+### Added
+
+- `tests/descriptions.test.ts` fails on any skill, command or agent description over 300 characters.
+
+## codex-delegation v0.2.1 - 2026-12-21
+
+### Changed
+
+- Descriptions are at most 300 characters. Behaviour is unchanged.
+
+## essentials v0.8.1 - 2026-12-21
+
+### Changed
+
+- Descriptions are at most 300 characters. Behaviour is unchanged.
+
+## idea-config v0.1.1 - 2026-12-21
+
+### Changed
+
+- Descriptions are at most 300 characters. Behaviour is unchanged.
+
+## merge-kit v0.2.2 - 2026-12-21
+
+### Changed
+
+- Descriptions are at most 300 characters. Behaviour is unchanged.
+
+## peer-chat v0.19.2 - 2026-12-21
+
+### Changed
+
+- Descriptions are at most 300 characters. Behaviour is unchanged.
+
+## phpstorm v0.2.3 - 2026-12-21
+
+### Changed
+
+- Descriptions are at most 300 characters. Behaviour is unchanged.
+
+## plan v0.3.1 - 2026-12-21
+
+### Changed
+
+- Descriptions are at most 300 characters. Behaviour is unchanged.
+
+## ralphex-revmux v0.1.5 - 2026-12-21
+
+### Changed
+
+- Descriptions are at most 300 characters. Behaviour is unchanged.
+
+## revmux-kit v0.1.4 - 2026-12-21
+
+### Changed
+
+- Descriptions are at most 300 characters. Behaviour is unchanged.
+
+## session-learnings v0.4.3 - 2026-12-21
+
+### Changed
+
+- Descriptions are at most 300 characters. Behaviour is unchanged.
+
+## toolsmith v0.1.3 - 2026-12-21
+
+### Changed
+
+- Descriptions are at most 300 characters. Behaviour is unchanged.
+
+## video-reader v1.0.1 - 2026-12-21
+
+### Changed
+
+- Descriptions are at most 300 characters. Behaviour is unchanged.
+
 ## statusline v0.2.3 - 2026-12-21
 
 ### Fixed

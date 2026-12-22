@@ -13,6 +13,7 @@ Millon15 personal Claude Code plugin marketplace — skills, agents, (future) ho
 - MIT-licensed. Personal project by Millon15.
 - **No machine-specific paths** in shipped plugin content — use `${CLAUDE_PLUGIN_ROOT}` inside skills/hooks (plugin files copied to cache dir on install; relative paths break). Exception: openai-codex plugin cache refs resolved by Glob at runtime, documented in skills.
 - **Personal-taste plugins (essentials) default to user scope** — enabling in a project's versioned settings is a deliberate repo-owner decision, never a silent default.
+- **Descriptions stay at 300 characters or fewer** for every skill, command and agent (`tests/descriptions.test.ts`): each one is loaded in every session.
 - **`export/` follows `plugins/`** — any change under `plugins/` ⇒ `make export` and commit `export/` in the same change. `make hooks` (once per clone) installs `.githooks/pre-commit`, which checks the STAGED snapshot with `scripts/apm-export.sh --check` and refuses a drifting commit; CI runs the same check and fails on drift. Never hand-edit `export/`; a skill that cannot be made portable is listed in `export/report.json` with its reason.
 
 ## Conventions
@@ -61,7 +62,7 @@ Millon15 personal Claude Code plugin marketplace — skills, agents, (future) ho
 - `plugins/session-learnings/` — SessionEnd learning pipeline: queue hook, launchd worker, tool-less extractor, deterministic merger, weekly usage report and proposals, review command, opt-in weekly review agent, coverage-gated session retro (1 hook + 1 command + 2 skills + scripts, macOS)
 - `plugins/statusline/` — two-line status line, self-installs into settings.json (1 SessionStart hook + scripts)
 - `plugins/toolsmith/` — agent dev-tool lifecycle (4 commands + 2 skills + scripts)
-- `plugins/unslop-kit/` — reply contract over a vendored pstack unslop (4 skills + 1 SessionStart hook + sync script)
+- `plugins/unslop-kit/` — writing contract: one three-pass skill, two brief skills, one forwarding alias (4 skills + 1 SessionStart hook)
 - `export/` — generated apm packages, one per plugin, for Codex and other apm targets (`scripts/apm-export.ts`, `tests/apm-export.test.ts`, `.github/workflows/apm-export.yml`)
 - `plugins/voice-call/` — full-duplex voice companion pinned to one Claude pane (1 mod + daemon/CLI script + agterm keymap snippet, macOS + agterm only)
 - `plugins/video-reader/` — fetch, transcribe and read one video of any length from a URL or file (1 skill + script)

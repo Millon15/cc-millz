@@ -1,7 +1,6 @@
 ---
 name: "essentials-code-style"
-description: "The user's personal code taste — declarative orchestrators + small intent-named helpers (SLAP), flat control flow, no narrating comments, pure helpers, typed VOs, fail-fast + decoded principles (DRY/YAGNI/KISS/SOLID/…)  + patterns-to-reach-for menu Personal preference — apply to ALL code you work with\n"
-when_to_use: "Load BEFORE writing, refactoring, extracting, simplifying, or reviewing ANY production code for this user — new methods/classes/endpoints, cleanups, unit tests, code reviews. Trigger on: refactor, extract, simplify, clean up, restyle, review my code, new service/class/method/component.\n"
+description: "The user's personal code taste: small intent-named helpers, flat control flow, no narrating comments, typed value objects, fail-fast. Load BEFORE writing, refactoring, extracting, simplifying or reviewing any production code or unit test for this user."
 ---
 
 # Code Style (personal — all projects)

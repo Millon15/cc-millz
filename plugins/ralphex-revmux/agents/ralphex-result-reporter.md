@@ -1,6 +1,9 @@
 ---
 name: ralphex-result-reporter
-description: Post-run forensic reporter for a ralphex run — reads the progress log, the revmux rounds (rounds.jsonl + round JSONs), the optional journal/watch log and the branch commits, and returns one nested emoji report (phase timings, review rounds, what was fixed at which priority P1–P4, hiccups, git/CI hygiene). Read-only. Spawn after any ralphex run, before opening PRs; its report feeds ralphex-optimizer. Keywords - ralphex report, run timing, review rounds, P1-P4, hygiene audit.
+description: >-
+  Read-only forensic report on one ralphex run, from its progress log, revmux rounds and branch commits: phase
+  timings, review rounds, fixes by priority P1 to P4, hiccups, git and CI hygiene. Spawn after any ralphex run, before
+  opening PRs; the report feeds ralphex-optimizer.
 model: opus
 tools: Bash, Read, Glob, Grep, Write
 ---

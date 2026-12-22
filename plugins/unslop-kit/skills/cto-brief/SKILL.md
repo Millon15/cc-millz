@@ -1,6 +1,9 @@
 ---
 name: cto-brief
-description: Shrink a message for a decider (a CTO, manager or lead who approves, funds or unblocks) to five labeled bullets, what's decided, why it matters, what you need from them, by when and the risk if it's wrong; `--long` adds a headline and at most 8 flat facts for a reader who also acts on them. Use for a status update, escalation or approval request to a boss, an exec summary, a handoff that must keep its facts listed; on "cto-brief this", "5 bullets", "what do you need from me", "facts only", "one by one". A project outbound skill swaps it in for `unslop-kit:human-brief` when a decider reads the send, and passes `--long` when the facts must stay listed.
+description: >-
+  Shrink a message for a decider (CTO, manager, lead) to five labeled bullets: decided, why it matters, need from you,
+  by when, risk. `--long` adds a headline and up to 8 facts. Use for an escalation, approval request or exec summary,
+  on "cto-brief this", "5 bullets", "facts only".
 ---
 
 # cto-brief
@@ -8,7 +11,7 @@ description: Shrink a message for a decider (a CTO, manager or lead who approves
 The reader is a decider with ten seconds: five lines, then they know whether to act. `unslop-kit:human-brief`
 writes one paragraph for the colleague who acts; this skill writes for the one who approves, funds or unblocks, and
 its `--long` form for a reader who decides and then works from the facts. Run it in `human-brief`'s place, after
-the cut and before `unslop-kit:unslop` and `review:writing-style`.
+the cut and before `unslop-kit:unslop`.
 
 ## Shape
 
@@ -97,7 +100,7 @@ The three facts left: they settled doubts the team had, and the decider never ha
 | Surface | Output |
 | --- | --- |
 | A send (Slack, ticket, email) | default: the bullets alone, and the outbound skill adds its links and no figure; `--long`: the long form, and the outbound skill may add its figure and proofs after it |
-| Chat, "cto-brief this" | the bullets alone, ready to paste (`unslop-kit:unslop-formatting` § Scope) |
+| Chat, "cto-brief this" | the bullets alone, ready to paste (`unslop-kit:unslop` § Pass 3) |
 
 ## Send-check
 

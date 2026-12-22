@@ -1,6 +1,9 @@
 ---
 name: codex-workflow-fanout
-description: Pattern for Codex workers inside Claude Workflow scripts and Agent fan-outs. The model parameter takes Claude models only, so a gpt worker is a thin Claude agent that starts a tracked `codex-job` and hands back its handle, and the parent collects every handle. Use when a workflow or parallel task set should be executed by Codex instead of Claude subagents.
+description: >-
+  Pattern for Codex workers inside Claude Workflow scripts and Agent fan-outs, where the model parameter takes Claude
+  models only: a thin Claude agent starts a tracked `codex-job` and the parent collects it. Use when parallel tasks
+  should run on Codex instead of Claude subagents.
 ---
 # Codex Workflow Fan-out
 

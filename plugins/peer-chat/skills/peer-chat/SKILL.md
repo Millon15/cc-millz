@@ -1,6 +1,9 @@
 ---
 name: peer-chat
-description: 'Hold a back-and-forth conversation, as equals, with the coding agent (Claude Code or Codex, any model) in the other pane of this agterm split, opening that pane yourself when it is missing. Use when the user says "chat with codex", "talk to claude", "work with codex", "do this with claude", "start two claudes", "discuss this with a peer", "get a colleague on this", when a prompt arrives starting with "Chat from ", or on your own when a call would be better for an adversary: a design with two defensible options, a root cause nobody has tried to disprove, a diff about to ship with no reviewer, an investigation whose reading can be split. Not for a one-shot task handed to another agent, and not for a read-only second opinion (use a review skill for those).'
+description: >-
+  Talk as equals with the coding agent in the other agterm pane, opening it if missing. Use on "chat with codex",
+  "discuss with a peer", a prompt starting "Chat from ", or when a design, root cause or diff needs an adversary. Not
+  for a one-shot task or a read-only second opinion.
 argument-hint: "[<harness>(<model>)]"
 allowed-tools: Bash, Read, Grep, Glob
 ---

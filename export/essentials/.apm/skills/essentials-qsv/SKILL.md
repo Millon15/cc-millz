@@ -1,7 +1,6 @@
 ---
 name: "essentials-qsv"
-description: "Inspect, clean, filter, sort, dedup, join, validate and convert CSV/TSV files with the `qsv` CLI (dathere, 23.x). Use for any CSV job that is not a SQL query, for schema inference and validation, and for streaming or external-sort work on inputs q cannot hold. SQL stays with `essentials:q-sql`.\n"
-when_to_use: "Load BEFORE running any `qsv` command, or when the task is \"clean / profile / dedup / join / validate / convert this CSV\" and qsv is on PATH. Trigger on: qsv, sniff, stats, frequency, dedup, safenames, validate csv, csv to sqlite, csv to xlsx, xlsx to csv, big csv.\n"
+description: "Inspect, clean, dedup, sort, join, validate and convert CSV/TSV files with the `qsv` CLI, including files too big for q. Load BEFORE any `qsv` command, or for a CSV job that is not SQL: profile or validate a csv, csv to sqlite or xlsx, xlsx to csv. SQL goes to `essentials:q-sql`."
 ---
 
 # qsv

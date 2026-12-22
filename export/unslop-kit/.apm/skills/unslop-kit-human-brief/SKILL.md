@@ -1,14 +1,14 @@
 ---
 name: "unslop-kit-human-brief"
-description: "Shape a message for a human colleague as one paragraph that tells the story in order (verdict, cause, change, proof, bad news, ask), at most 90 words for a send and 180 for a command's closing paragraph, every openable noun linked. Use before any Slack, Jira or Linear body, a handoff or status message to a person, a command's closing paragraph before its report block; on \"for humans\", \"too much text\", \"one paragraph\", \"plain words\", \"explain it\". A project outbound skill loads it as its shape step, after the cut and before the reword; the `cto-brief` skill replaces it for a decider, and its `--long` form when the facts must stay listed."
+description: "Shape a message for a colleague as one paragraph (verdict, cause, change, proof, bad news, ask), at most 90 words, 180 for a command's closing paragraph. Use before a Slack, Jira or Linear body, a handoff or a status message, on \"for humans\", \"one paragraph\", \"too much text\", \"explain it\"."
 ---
 
 # human-brief
 
 The reader is a colleague between two meetings. One paragraph tells them what happened, what changed, how sure we
 are and what they do next, in the order they would ask. `essentials-concise-writing` keeps every fact; this pass
-keeps the facts that carry the story and moves the rest out. Run it after the cut and before `unslop-kit-unslop`
-and `review:writing-style`.
+keeps the facts that carry the story and moves the rest out. Run it after the cut and before
+`unslop-kit-unslop`.
 
 ## Shape
 

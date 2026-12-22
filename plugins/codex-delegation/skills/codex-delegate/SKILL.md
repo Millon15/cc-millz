@@ -1,6 +1,9 @@
 ---
 name: codex-delegate
-description: Routing brain for delegating work to Codex CLI. Use when the user asks Codex/GPT to review, implement, diagnose, or verify something, when a second independent perspective is wanted, or when an argument should be settled with a Codex peer. Routes through the openai-codex plugin and the tracked `codex-job` adapter, never through hand-rolled codex prompts.
+description: >-
+  Routes work to Codex CLI through the openai-codex plugin and the tracked `codex-job` adapter, never a hand-rolled
+  prompt. Use when the user asks Codex or GPT to review, implement, diagnose or verify something, or when a second
+  independent perspective is wanted.
 ---
 # Codex Delegate
 

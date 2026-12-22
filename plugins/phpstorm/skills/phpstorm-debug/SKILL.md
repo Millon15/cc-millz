@@ -1,12 +1,9 @@
 ---
 name: phpstorm-debug
 description: >-
-  Drive a live Xdebug session through PhpStorm's MCP debugger tools — set
-  breakpoints, read the call stack and frame values, evaluate expressions, and
-  mutate state mid-flight. Use when debugging a PHP bug interactively, inspecting
-  what a variable actually holds at runtime, tracing which branch a request takes,
-  or whenever you are about to add `dump()` / `var_dump()` / `error_log()` to
-  source just to see a value.
+  Drive a live Xdebug session through PhpStorm's MCP: breakpoints, call stack, frame values, expressions, changing
+  state. Use when debugging PHP interactively, checking what a variable holds or which branch a request takes, or
+  before adding `dump()` or `error_log()` to see a value.
 ---
 
 # Xdebug via PhpStorm MCP
