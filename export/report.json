@@ -331,7 +331,7 @@
     },
     {
       "name": "statusline",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "included": [],
       "skipped": [],
       "note": "No portable skills; no package emitted. Hooks and registered agents are not exported."

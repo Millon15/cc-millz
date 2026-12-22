@@ -18,7 +18,7 @@ sk:2·3.7k mcp:1(8)·2.2k ❯ 5h:4%·57m ❯ wk:28%·1d17h ❯ fable:22% ❯ €
 | `⎇rebase` `⚔1` `✗2` `?3` `↑2 ↓1` `⇡` | in-progress operation · conflicts · tracked edits · untracked · ahead/behind · no upstream |
 | `sd:KEY(repo·repo)` | nested repos currently off trunk, grouped by ticket key; hidden when there are none |
 | `[Opus 5 1M High]` | model, context window, effort, `Fast` when active |
-| `340k·34%` | context tokens used and the share of the window |
+| `340k·34%` | context tokens used and the share of the auto-compact window, as Claude Code reports it |
 | `sk:2·3.7k` | skills loaded this session and their measured token weight |
 | `mcp:1(8)·2.2k` | MCP servers exercised, tool schemas fetched, estimated weight |
 | `5h:4%·57m` `wk:28%·1d17h` | rolling quota windows with time to reset |

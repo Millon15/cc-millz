@@ -747,7 +747,8 @@ IFS="$FS" read -r cwd project_dir transcript_path session_id model_raw used_toke
 		(.transcript_path // ""),
 		(.session_id // ""),
 		(.model.display_name // ""),
-		(.context_window.used_tokens // ""),
+		(.context_window.used_tokens // (.context_window.current_usage // empty
+			| (.input_tokens // 0) + (.cache_creation_input_tokens // 0) + (.cache_read_input_tokens // 0)) // ""),
 		(.context_window.used_percentage // ""),
 		(.context_window.context_window_size // ""),
 		(.output_style.name // "default"),
@@ -756,6 +757,7 @@ IFS="$FS" read -r cwd project_dir transcript_path session_id model_raw used_toke
 	] | map(tostring) | join($sep)'
 )"
 
+# Estimate only: used_percentage is a share of the auto-compact window, which may be smaller than ctx_size
 [ -z "$used_tokens" ] && [ -n "$used_pct" ] && [ -n "$ctx_size" ] &&
 	used_tokens=$(awk -v p="$used_pct" -v s="$ctx_size" 'BEGIN{printf "%d", p*s/100}')
 [ -z "$used_pct" ] && [ -n "$used_tokens" ] && [ -n "$ctx_size" ] &&

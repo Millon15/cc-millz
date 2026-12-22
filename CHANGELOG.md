@@ -1,5 +1,15 @@
 # Changelog
 
+## statusline v0.2.2 - 2026-12-21
+
+### Fixed
+
+- The context segment shows the measured token count. The script multiplied `used_percentage` by
+  `context_window_size`, but Claude Code computes that percentage against the auto-compact window. With a 400k
+  auto-compact window on a 1M model, 290k tokens rendered as `720k·72%`. The count now comes from
+  `context_window.current_usage`; the multiplication remains only for payloads that carry no usage.
+- `tests/test-statusline-context.bats` covers the smaller auto-compact window, both fallbacks and the empty state.
+
 ## peer-chat v0.19.1 - 2026-12-18
 
 ### Changed
