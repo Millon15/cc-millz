@@ -65,6 +65,17 @@ directive() { UNSLOP_HOOK=force bash "${HOOK}" </dev/null | jq -r '.hookSpecific
 	assert_contains "${check}" 'A large report opens with its map'
 }
 
+@test "measured numbers go to easel, with a hand-drawn fallback" {
+	local flat check
+	flat="$(tr -s '[:space:]' ' ' <"${LAYOUT}")"
+	check="${flat##*## Send-check}"
+	assert_contains "${flat}" '2 or more measured numbers on one scale is an easel chart instead when `mcp__easel__chart` is available'
+	assert_contains "${flat}" 'on any other refusal draw the bar by hand'
+	assert_contains "${flat}" 'get a table only when exact lookup matters'
+	assert_contains "${check}" 'or an easel chart its caption names'
+	! grep -qi 'easel' "${SKILL}"
+}
+
 @test "both skills stay small and ship both license notices" {
 	[ "$(wc -c <"${SKILL}")" -le 6500 ]
 	[ "$(wc -c <"${LAYOUT}")" -le 4000 ]

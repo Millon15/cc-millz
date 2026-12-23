@@ -1,6 +1,6 @@
 {
   "name": "unslop-kit",
-  "version": "0.16.0",
+  "version": "0.16.1",
   "description": "Millon15's writing kit. unslop cuts AI tells by numbered rules and pins every claim to an exact reference, for any text. unslop-formatting is the personal chat-reply layout on top of it. human-brief shapes a send to a colleague as one paragraph, cto-brief one to a decider as five bullets. A SessionStart hook loads unslop and the layout, opt-in via ~/.claude/unslop-kit.mode.",
   "author": {
     "name": "Millon15"

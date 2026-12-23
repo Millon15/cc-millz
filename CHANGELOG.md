@@ -1,5 +1,12 @@
 # Changelog
 
+## unslop-kit v0.16.1 - 2026-12-22
+
+### Changed
+
+- `unslop-kit:unslop-formatting`: a visual that plots 2 or more measured numbers on one scale is an easel chart when
+  `mcp__easel__chart` is available, and the caption names its title. Diagrams and the fallback stay hand-drawn ASCII.
+
 ## unslop-kit v0.16.0 - 2026-12-21
 
 ### Changed

@@ -26,11 +26,15 @@ A reply shaped by `unslop-kit-cto-brief` or `unslop-kit-human-brief` skips this 
    - at most two sentences of prose;
    - at most one table, small and numeric: cells hold a number, an id or a few words;
    - at least one visual: an italic caption (`*Fig n: what it shows (refs)*`) above ASCII art drawn by hand in a plain
-     fence, shape from `unslop` § Drawing the visual;
+     fence, shape from `unslop` § Drawing the visual. A visual that plots 2 or more measured numbers on one scale is an
+     easel chart instead when `mcp__easel__chart` is available (deferred: load it with ToolSearch). Call it before the
+     final text and name the chart's title in the caption, because it renders above the reply. Retry once on a fixable
+     input error; on any other refusal draw the bar by hand. At most two easel charts unless asked for more;
    - a ledger of 2 to 7 `>` lines, one fact or ref per line.
 
    A large report opens with one annotated map whose ①-④ markers key the paragraphs that follow.
-5. Two or more things compared on two or more attributes, or clustered numbers, go in a table, not prose.
+5. Two or more things compared on two or more attributes, or clustered numbers, go in a table, not prose. Numbers an
+   easel chart plots get a table only when exact lookup matters.
 6. An unverified claim is marked `[ASSUMPTION]`.
 7. Anything runnable or literal goes in a fenced block with a language tag.
 8. A recap only past about forty lines.
@@ -50,5 +54,6 @@ are the convention. Rules 13 and 17 stand.
 
 - `unslop` was loaded and its send-check passed.
 - English block first, TL;DR before details, objection check done, no empty heading.
-- Each body paragraph has its claim line, at most two sentences, a captioned ASCII visual in a fence and a ledger. A
-  large report opens with its map. No nested list, no mermaid, no line over 120.
+- Each body paragraph has its claim line, at most two sentences, a captioned ASCII visual in a fence or an easel
+  chart its caption names, and a ledger. A large report opens with its map. No nested list, no mermaid, no line over
+  120.
