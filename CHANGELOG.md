@@ -1,5 +1,20 @@
 # Changelog
 
+## peer-chat v0.20.0 - 2026-12-22
+
+### Added
+
+- `peer-chat:peer-chat` § What the user gets: the agent the user asked holds its conclusion while a question that could
+  change it is open, then writes one whole answer that replaces everything it said before. Before, it posted a full
+  answer early and only a correction after the peer's reply, so the user had to ask for a summary.
+- The SessionStart directive says the same in one sentence.
+
+## peer-chat-bg v0.7.0 - 2026-12-22
+
+### Added
+
+- `peer-chat-bg:peer-chat` § What the user gets, the same rule for background peers, and the same directive sentence.
+
 ## unslop-kit v0.16.1 - 2026-12-22
 
 ### Changed

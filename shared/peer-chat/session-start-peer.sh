@@ -91,7 +91,8 @@ print_directive() {
 		"3. Implementing an agreed design that spans several files: load the $build skill." \
 		"" \
 		"A prompt that opens with \"Chat from \" is the peer talking: load $chat and answer through its" \
-		"transport. Name the tier in one line when you bring the peer in."
+		"transport. Name the tier in one line when you bring the peer in. The user gets one whole answer after the" \
+		"peer's last reply, never a patch to an earlier one."
 	[ -n "$text" ] || return 0
 	command -v jq >/dev/null 2>&1 || return 0
 	jq -nc --arg text "$text" '{hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: $text}}'

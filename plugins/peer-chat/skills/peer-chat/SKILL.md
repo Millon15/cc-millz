@@ -12,8 +12,8 @@ allowed-tools: Bash, Read, Grep, Glob
 
 Talk with the agent in the other pane of this agterm split. Both panes load this same skill and
 neither side is special: a pair can be Claude and Codex, two Claudes or two Codexes, each on any
-model. The user reads both panes, so the conversation itself is the result even when code comes
-out of it.
+model. The user can read both panes, but the conversation is the working, not the answer: § What the
+user gets.
 
 Every send goes through `peer-chat.py` or `peer-chat-paste.py`: the transport checks the target
 harness and uses its composer protocol. Direct `agtermctl` calls are permitted only for read-only
@@ -473,6 +473,22 @@ A claim you could not prove goes out as `🎯 unproven:`, never as a fact.
 `plan-research.sh --slug <slug> --verify <n>` exiting 0, or the artifact's fresh output with the
 values that flipped. Without that re-run the line is `🎯 unproven: fix applied, fixture not re-run`.
 
+## What the user gets
+
+The peer the user asked owes them the answer. The other peer answers through the transport only.
+
+- **Before the last reply.** While any ask that could change the answer is open, or its reply is unread, tell the user in
+  two or three sentences what is being checked, and hold the findings and the conclusion for the answer. Check every
+  `#id` you sent: with one of two answered, say which one is still open and keep holding. An urgent risk, an unrelated
+  answer, a decision only the user can make and a provisional view they asked for go out at once.
+- **After the last reply.** Read and check every reply that matters, then write one answer that replaces everything you told
+  the user before, as if they had read none of it: what you recommend now, what changes, what it costs, what it leaves
+  out, the next step. A changed mind is one line in it. Write it even when the peer only agreed.
+- **Later.** A bare acknowledgement adds nothing. A correction that changes the answer gets the whole answer again.
+- **No reply.** On a decline, a timeout or a failed send, give the best supported answer and name the gap.
+
+`/peer-chat:design` (the proposal) and `/peer-chat:build` (the final report) already define this answer: add no second one.
+
 ## Receiving
 
 The peer replies by typing into this pane, so its message arrives as an ordinary prompt opening
@@ -482,7 +498,7 @@ for.
 A peer message that asks a question or reports a result that needs attention gets a reply through
 the transport in the same turn. Text written only in this pane's response does not reach the peer.
 Closing acknowledgements, "nothing further" messages and confirmations of work already completed
-end the exchange without another reply.
+end the exchange without another reply to the peer; the user still gets § What the user gets.
 
 An answer to your own `AskUserQuestion` that starts with `Chat from ` is a peer message that
 landed in the dialog, not the user's choice. Handle it as a received peer message and ask the

@@ -9,6 +9,23 @@ setup() {
     [ "$status" -eq 0 ]
 }
 
+@test "peer engines: hold partial replies and give one complete answer in both modes" {
+    local plugin skill section
+    for plugin in peer-chat peer-chat-bg; do
+        skill="$REPO_ROOT/plugins/$plugin/skills/peer-chat/SKILL.md"
+        [ "$(grep -cFx '## What the user gets' "$skill")" -eq 1 ]
+        section="$(awk '/^## / { show = ($0 == "## What the user gets") } show' "$skill")"
+        [[ "$section" == *"The peer the user asked owes them the answer."* ]] || false
+        [[ "$section" == *"or its reply is unread"*'hold the findings and the conclusion'* ]] || false
+        [[ "$section" == *"with one of two answered, say which one is still open and keep holding"* ]] || false
+        [[ "$section" == *"Read and check every reply that matters"*'one answer that replaces everything'* ]] || false
+        [[ "$section" == *"Write it even when the peer only agreed."* ]] || false
+        [[ "$section" == *"A bare acknowledgement adds nothing."*'gets the whole answer again.'* ]] || false
+        [[ "$section" == *"On a decline, a timeout or a failed send"*'name the gap.'* ]] || false
+        [[ "$section" == *"/$plugin:design"*"/$plugin:build"*'add no second one.'* ]] || false
+    done
+}
+
 @test "background build: standalone skill names native lifecycle and does not invoke pane transport" {
     local skill="$REPO_ROOT/plugins/peer-chat-bg/skills/build/SKILL.md"
     run grep -E 'peer-chat-bg:peer-chat|bounded native wait|frozen|incomplete' "$skill"

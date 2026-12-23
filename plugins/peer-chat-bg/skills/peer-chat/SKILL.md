@@ -117,12 +117,29 @@ not an assumption that the child inherited the conversation.
 - Work independently after a send. An ask the next step needs is a blocking ask and gets one
   timer (§ 3a); anything else waits for the child's completion or message. No polling loop and
   no promise that a nonexistent tool will wake the parent. The parent owns the final result.
+  See § What the user gets.
 - Runtime claims need a runnable proof. Load `plan:research` when a material claim merits its
   researcher → hypothesis → proover split. Rerun its contract with `plan-research.sh --slug
   SLUG --verify N`; "fixed" cites the actual rerun, otherwise say `🎯 unproven:`.
 - Own files only. Transfer a patch proposal and obtain acceptance before changing the peer's
   lane. Integrator alone owns git index and shared stateful QA. Peer agreement never grants
   publishing, destructive-action or credential authority.
+
+## What the user gets
+
+The peer the user asked owes them the answer. The other peer answers through the transport only.
+
+- **Before the last reply.** While any ask that could change the answer is open, or its reply is unread, tell the user in
+  two or three sentences what is being checked, and hold the findings and the conclusion for the answer. Check every
+  `#id` you sent: with one of two answered, say which one is still open and keep holding. An urgent risk, an unrelated
+  answer, a decision only the user can make and a provisional view they asked for go out at once.
+- **After the last reply.** Read and check every reply that matters, then write one answer that replaces everything you told
+  the user before, as if they had read none of it: what you recommend now, what changes, what it costs, what it leaves
+  out, the next step. A changed mind is one line in it. Write it even when the peer only agreed.
+- **Later.** A bare acknowledgement adds nothing. A correction that changes the answer gets the whole answer again.
+- **No reply.** On a decline, a timeout or a failed send, give the best supported answer and name the gap.
+
+`/peer-chat-bg:design` (the proposal) and `/peer-chat-bg:build` (the final report) already define this answer: add no second one.
 
 ## 3a. A blocking ask: budgets and the timer
 

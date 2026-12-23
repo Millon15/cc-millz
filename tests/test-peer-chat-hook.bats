@@ -77,6 +77,16 @@ directive() { jq -r '.hookSpecificOutput.additionalContext' <<<"$output"; }
 	[[ "$(directive)" == *"peer-chat-bg:build"* ]] || false
 }
 
+@test "both lanes say the user gets one whole answer after the peer's last reply" {
+	local lane
+	for lane in agterm bg; do
+		mode "$lane"
+		run hook "$lane"
+		[ "$status" -eq 0 ]
+		[[ "$(directive | tr '\n' ' ')" == *"The user gets one whole answer after the peer's last reply, never a patch to an earlier one."* ]] || false
+	done
+}
+
 @test "agterm lane is silent outside agterm" {
 	mode agterm
 	unset AGTERM_ENABLED
