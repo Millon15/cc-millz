@@ -48,7 +48,7 @@ Millon15 personal Claude Code plugin marketplace — skills, agents, (future) ho
 - `.agents/plugins/marketplace.json` — Codex marketplace catalog, one entry per plugin that ships a `.codex-plugin/plugin.json`
 - `plugins/agterm-lanes/` — self-labelling agterm panes (3 hooks, macOS + agterm only)
 - `plugins/codex-delegation/` — Codex CLI second-tier delegation (3 skills, 1 agent, the `codex-job` adapter); Claude-side only, no Codex manifest
-- `plugins/essentials/` — general-purpose personal skills and commands (code-style, concise-writing, q-sql, qsv, /e15, /recall, /tldr)
+- `plugins/essentials/` — general-purpose personal skills and commands (code-style, concise-writing, q-sql, qsv, /e15, /recall, /tldr, /unpack)
 - `plugins/gws-workspace/` — Google Workspace through the `gws` CLI (1 skill + references)
 - `plugins/idea-config/` — JetBrains `.idea/` reading, diagnosis and hand-editing for any IntelliJ-platform IDE (1 skill + references + doctor script)
 - `plugins/merge-kit/` — conflict resolution and merge forensics (2 commands + scripts)

@@ -30,7 +30,7 @@
     },
     {
       "name": "essentials",
-      "version": "0.8.1",
+      "version": "0.9.0",
       "included": [
         {
           "source": "skills/code-style/SKILL.md",
@@ -83,6 +83,14 @@
         {
           "source": "commands/tldr.md",
           "name": "essentials-tldr",
+          "assets": [
+            "LICENSE.apm-export",
+            "SKILL.md"
+          ]
+        },
+        {
+          "source": "commands/unpack.md",
+          "name": "essentials-unpack",
           "assets": [
             "LICENSE.apm-export",
             "SKILL.md"

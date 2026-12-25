@@ -1,5 +1,16 @@
 # Changelog
 
+## essentials v0.9.0 - 2026-12-25
+
+### Added
+
+- `/unpack [question]`: a two-step answer in one reply. It lists the themes in the question, answers them by number, and
+  ends with one to four provocative topics written as messages the user can send next. Every direct question and every
+  condition that could realistically reverse it gets an answer; only an inferred extra may be deferred, with its reason.
+- Claude also starts it on its own, on a question with several parts or hidden conditions and before a reply to a
+  colleague. The reply goes straight to the delivery command when the task names a destination, else it stays in the
+  terminal. The themes and topics are always for the user only.
+
 ## peer-chat v0.20.0 - 2026-12-22
 
 ### Added
