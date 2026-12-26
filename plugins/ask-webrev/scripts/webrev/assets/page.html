@@ -1,0 +1,487 @@
+<!doctype html>
+<html data-style="__WEBREV_STYLE__">
+<head>
+<meta charset="utf-8">
+<title>__WEBREV_TITLE__</title>
+<style>
+/*__WEBREV_CSS__*/</style>
+</head>
+<body>
+<header>
+  <span class="path" id="path"></span>
+  <span id="error"></span>
+  <span class="spacer"></span>
+  <button type="button" id="inbox-btn" hidden><span class="lbl">Inbox</span> <span class="n">0</span><span class="key">i</span></button>
+  <button type="button" id="count"><span class="lbl">Notes</span> <span class="n">0</span><span class="key">m</span></button>
+  <button type="button" id="notes-btn"><span class="lbl">Hide notes</span><span class="key">s</span></button>
+  <button type="button" id="toc-btn"><span class="lbl">Contents</span><span class="key">t</span></button>
+  <button type="button" id="file-btn"><span class="lbl">File note</span><span class="key">f</span></button>
+  <button type="button" id="cancel-btn"><span class="lbl">Cancel</span><span class="key">esc</span></button>
+  <button type="button" id="submit-btn" class="primary"><span class="lbl">Submit</span><span class="key">⌘↵</span></button>
+</header>
+<div id="toc" hidden><div class="toc-panel"><input class="toc-q" type="text" placeholder="search headings" autocomplete="off" spellcheck="false"><div class="toc-list" tabindex="-1"></div></div></div>
+<div id="sheet">
+  <div id="bands"></div>
+  <div id="doc">
+    <div id="file-slot"></div>
+    <div id="content"></div>
+  </div>
+  <div id="gutter"></div>
+</div>
+<script type="application/json" id="doc-data">__WEBREV_DATA__</script>
+<script>/*__WEBREV_MARKDOWN_IT__*/</script>
+<script>/*__WEBREV_HIGHLIGHT__*/</script>
+<script>
+(() => {
+/*__WEBREV_SHARED__*/
+  const srcLines = data.source.split('\n');
+  document.documentElement.style.setProperty('--digits', String(srcLines.length).length);
+  const sheet = document.getElementById('sheet');
+  const docEl = document.getElementById('doc');
+  const contentEl = document.getElementById('content');
+  const bandsEl = document.getElementById('bands');
+  const gutterEl = document.getElementById('gutter');
+  let paging = 0;
+
+  const esc = (s) => s.replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+
+  // highlight spans can cross source lines; annotation rows must remain independently valid html
+  const highlightLines = (content, lang) => {
+    if (!lang || !window.hljs || !hljs.getLanguage(lang)) return content.split('\n').map(esc);
+    const html = hljs.highlight(content, {language: lang, ignoreIllegals: true}).value;
+    const lines = [];
+    const open = [];
+    let line = '';
+    const re = /<span class="([^"]*)">|<\/span>|\n|[^<\n]+/g;
+    for (const m of html.matchAll(re)) {
+      if (m[0] === '\n') {
+        lines.push(line + '</span>'.repeat(open.length));
+        line = open.map((c) => '<span class="' + c + '">').join('');
+        continue;
+      }
+      if (m[0] === '</span>') open.pop();
+      if (m[1] !== undefined) open.push(m[1]);
+      line += m[0];
+    }
+    lines.push(line + '</span>'.repeat(open.length));
+    return lines;
+  };
+
+  const codeHTML = (content, firstLine, lang) => {
+    const lines = highlightLines(content.replace(/\n$/, ''), lang);
+    const rows = lines.map((l, i) => {
+      const n = firstLine + i;
+      return '<div class="cl" data-ls="' + n + '" data-le="' + n + '">' + (l || ' ') + '</div>';
+    });
+    return '<pre class="code"' + (lang ? ' data-lang="' + esc(lang) + '"' : '') + '>' + rows.join('') + '</pre>';
+  };
+
+  const renderMarkdown = () => {
+    // raw html is off: the page can run agterm commands, so document markup must never become live
+    const md = window.markdownit({html: false, linkify: true});
+    // yaml front matter is shown as code; blanking it keeps markdown-it's line map aligned with the file
+    let front = '';
+    let body = data.source;
+    const fm = /^---\n[\s\S]*?\n---(\n|$)/.exec(data.source);
+    if (fm) {
+      front = codeHTML(fm[0], 1, 'yaml');
+      body = '\n'.repeat(fm[0].split('\n').length - 1) + data.source.slice(fm[0].length);
+    }
+    const tokens = md.parse(body, {});
+    for (const t of tokens) {
+      if (!t.map || !['paragraph_open', 'heading_open', 'tr_open', 'hr'].includes(t.type)) continue;
+      let le = t.map[1];
+      while (le > t.map[0] + 1 && srcLines[le - 1].trim() === '') le--;
+      t.attrSet('data-ls', String(t.map[0] + 1));
+      t.attrSet('data-le', String(le));
+    }
+    // markdown-it core has no task lists; the checkbox token is built here, never taken from the document
+    for (const t of tokens) {
+      const first = t.type === 'inline' && t.children && t.children[0];
+      const m = first && first.type === 'text' && /^\[([ xX])\] /.exec(first.content);
+      if (!m) continue;
+      first.content = first.content.slice(4);
+      const box = new md.core.State.prototype.Token('html_inline', '', 0);
+      box.content = '<span class="task' + (m[1] === ' ' ? '' : ' done') + '"></span>';
+      t.children.unshift(box);
+    }
+    const r = md.renderer.rules;
+    r.paragraph_open = (tk, i, opts, env, self) =>
+      tk[i].hidden ? '<span class="tp"' + self.renderAttrs(tk[i]) + '>' : self.renderToken(tk, i, opts);
+    r.paragraph_close = (tk, i, opts, env, self) => (tk[i].hidden ? '</span>' : self.renderToken(tk, i, opts));
+    r.fence = (tk, i) => codeHTML(tk[i].content, tk[i].map[0] + 2, tk[i].info.trim().split(/\s+/)[0]);
+    r.code_block = (tk, i) => codeHTML(tk[i].content, tk[i].map[0] + 1, '');
+    return front + md.renderer.render(tokens, md.options, {});
+  };
+
+  contentEl.innerHTML = data.kind === 'markdown' ? renderMarkdown() : codeHTML(data.source, 1, '');
+
+  const keyOf = (el) => el.dataset.ls + '-' + el.dataset.le;
+  const blocks = Array.from(contentEl.querySelectorAll('[data-ls]'));
+  const byKey = new Map();
+
+  // the gutter and row bands sit in their own layers, positioned from each block's box,
+  // so nested lists, tables and code lines all share one aligned line-number column
+  for (const el of blocks) {
+    const key = keyOf(el);
+    const band = document.createElement('div');
+    band.className = 'band';
+    const g = document.createElement('div');
+    g.className = 'g';
+    g.innerHTML = '<span class="num"></span><button type="button" class="add" title="add note"></button>';
+    g.querySelector('.num').textContent = el.dataset.ls;
+    g.querySelector('.add').addEventListener('click', () => { setCur(el); openEditor(key); });
+    bandsEl.appendChild(band);
+    gutterEl.appendChild(g);
+    byKey.set(key, {el, band, g});
+  }
+  const findBlock = (key) => (byKey.get(key) || {}).el || null;
+
+  const layout = () => {
+    const base = sheet.getBoundingClientRect().top;
+    for (const {el, band, g} of byKey.values()) {
+      const rect = el.getBoundingClientRect();
+      const top = rect.top - base;
+      band.style.top = g.style.top = top + 'px';
+      band.style.height = g.style.height = rect.height + 'px';
+      const single = el.tagName === 'TR' || el.tagName === 'HR' || el.classList.contains('cl');
+      const lh = single ? rect.height : Math.min(parseFloat(getComputedStyle(el).lineHeight) || 22, rect.height);
+      g.style.setProperty('--off', Math.max(0, (lh - 16) / 2) + 'px');
+    }
+  };
+  // notes and editors call layout themselves, since a click can land before the observer runs
+  const relayout = () => layout();
+  new ResizeObserver(layout).observe(docEl);
+  window.addEventListener('resize', layout);
+
+  const mark = (el, cls, on) => {
+    const b = byKey.get(keyOf(el));
+    for (const n of [el, b.band, b.g]) n.classList.toggle(cls, on);
+  };
+
+  // places a node under its block, after `after` (the block or its last agent card), keeping table markup
+  // valid; the column count always comes from the block row, since a slot row has a single cell
+  const placeAfter = (el, node, after = el) => {
+    if (el.tagName === 'TR') {
+      const tr = document.createElement('tr');
+      tr.className = 'slot';
+      const td = document.createElement('td');
+      td.colSpan = el.children.length;
+      td.appendChild(node);
+      tr.appendChild(td);
+      after.after(tr);
+      return tr;
+    }
+    after.after(node);
+    return node;
+  };
+
+  const cardHosts = new Map();
+  const cardBlock = new Map();
+  const lastCard = (key) => { const hosts = cardHosts.get(key); return hosts ? hosts[hosts.length - 1] : null; };
+  // the user's own note outranks an answer in the rail, as in the css
+  const railTitle = (el) => {
+    const key = keyOf(el);
+    const g = byKey.get(key).g;
+    g.querySelector('.add').title = g.classList.contains('answered') && !notes.has(key) ? 'answered card below; add note' : 'add note';
+  };
+  // a block under several answered cards takes the first one's color
+  const markAnswered = (el) => {
+    const g = byKey.get(keyOf(el)).g;
+    const n = agentNotes.find((a) => cardBlock.get(a.id) === el && hasAnswer(a));
+    g.classList.toggle('answered', !!n);
+    railTitle(el);
+    for (const k of ['question', 'remark', 'change']) g.classList.toggle('k-' + k, !!n && n.kind === k);
+  };
+  // scrollHeight excludes the textarea borders
+  const fitArea = (ta) => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; };
+  const NOTE_PLACEHOLDER = 'note for this line';
+  const reveal = (el, block) => {
+    showNotes(true);
+    el.scrollIntoView({block});
+    // a choice taller than the view can leave its control out of it, where Space would pick unseen
+    if (el.matches('.an-opt')) el.querySelector('input').scrollIntoView({block});
+  };
+  const revealEditor = (ed) => ed.scrollIntoView({block: 'nearest'});
+  const cardAnswered = (n) => { if (cardBlock.has(n.id)) markAnswered(cardBlock.get(n.id)); };
+  const cardClicked = () => {};
+  const cardFocused = (n) => { if (cardBlock.has(n.id)) setCur(cardBlock.get(n.id), false); else clearCur(); };
+  const cardTargetShown = () => {};
+
+  const renderNote = (key) => {
+    const el = key === 'file' ? null : findBlock(key);
+    const old = document.querySelector('[data-note="' + key + '"]');
+    if (old) old.remove();
+    if (el) { mark(el, 'noted', notes.has(key)); railTitle(el); }
+    if (!notes.has(key)) { layout(); return; }
+    const n = document.createElement('div');
+    n.className = 'note';
+    n.innerHTML = '<span class="text"></span>';
+    n.querySelector('.text').textContent = notes.get(key);
+    n.addEventListener('click', (ev) => { ev.stopPropagation(); openEditor(key); });
+    const host = el ? placeAfter(el, n, lastCard(key) || el) : document.getElementById('file-slot').appendChild(n);
+    host.dataset.note = key;
+    layout();
+  };
+
+  const noteTarget = (key) => ({
+    value: () => notes.get(key) || '',
+    saved: () => notes.has(key),
+    counted: () => notes.has(key),
+    place: (ed) => {
+      const old = document.querySelector('[data-note="' + key + '"]');
+      if (old) old.remove();
+      const el = key === 'file' ? null : findBlock(key);
+      return el ? placeAfter(el, ed, lastCard(key) || el) : document.getElementById('file-slot').appendChild(ed);
+    },
+    store: (v) => { if (v.trim()) notes.set(key, v); else notes.delete(key); save(); updateCount(); liftRefusal(); },
+    done: () => renderNote(key),
+  });
+
+  const openEditor = (key) => openTarget(noteTarget(key));
+
+  const renderCards = () => {
+    for (const n of agentNotes) {
+      const card = buildCard(n);
+      const el = n.lines.length
+        ? blocks.find((b) => Number(b.dataset.ls) <= n.lines[1] && Number(b.dataset.le) >= n.lines[0]) : null;
+      // markdown renders no block for some lines (a fence line, a table separator)
+      if (!el) {
+        if (n.lines.length) labelLines(card, n);
+        document.getElementById('file-slot').appendChild(card);
+        cardOf.set(n.id, card);
+        continue;
+      }
+      const key = keyOf(el);
+      const host = placeAfter(el, card, lastCard(key) || el);
+      cardHosts.set(key, (cardHosts.get(key) || []).concat(host));
+      cardOf.set(n.id, card);
+      cardBlock.set(n.id, el);
+      markAnswered(el);
+    }
+  };
+
+  const noteKeys = () => {
+    const keys = Array.from(notes.keys()).filter((k) => k !== 'file')
+      .sort((a, b) => Number(a.split('-')[0]) - Number(b.split('-')[0]));
+    if (notes.has('file')) keys.unshift('file');
+    return keys;
+  };
+
+  const setCur = (el, scroll = true) => {
+    clearTimeout(paging);
+    paging = 0;
+    if (!el || el === cur) return;
+    if (cur) mark(cur, 'cur', false);
+    cur = el;
+    mark(cur, 'cur', true);
+    if (scroll) cur.scrollIntoView({block: 'nearest'});
+  };
+
+  const clearCur = () => {
+    if (cur) mark(cur, 'cur', false);
+    cur = null;
+  };
+  const walk = (dir) => {
+    const off = document.body.classList.contains('notes-off');
+    const stops = Array.from(document.querySelectorAll('#file-slot .agent-note, #content :is([data-ls], .agent-note)'))
+      .flatMap((el) => (!el.classList.contains('agent-note') ? [el] : off ? [] : cardStops(el)));
+    if (!stops.length) return;
+    const i = stopAt(stops, dir, cardBlock) + dir;
+    const stop = stops[Math.max(0, Math.min(i, stops.length - 1))];
+    goStop(stop);
+    // setCur leaves the view alone for a block that is current already, as the one above a card is
+    if (stop === cur) cur.scrollIntoView({block: 'nearest'});
+  };
+
+  // one current line for mouse and keys; only real pointer movement moves it, because scrolling with j/k
+  // slides new lines under a resting pointer and would otherwise snap the line back to it
+  let lastX = -1;
+  let lastY = -1;
+  const follow = (ev, el) => {
+    if (editing || (ev.clientX === lastX && ev.clientY === lastY)) return;
+    lastX = ev.clientX;
+    lastY = ev.clientY;
+    if (el) setCur(el, false);
+  };
+  contentEl.addEventListener('mousemove', (ev) => {
+    follow(ev, ev.target.closest('.note, .editor, .agent-note') ? null : ev.target.closest('[data-ls]'));
+  });
+  gutterEl.addEventListener('mousemove', (ev) => {
+    const g = ev.target.closest('.g');
+    const b = g && Array.from(byKey.values()).find((v) => v.g === g);
+    follow(ev, b ? b.el : null);
+  });
+  contentEl.addEventListener('click', (ev) => {
+    if (ev.target.closest('a, .note, .editor')) return;
+    if (String(window.getSelection())) return;
+    const el = ev.target.closest('[data-ls]');
+    if (!el) return;
+    setCur(el);
+    openEditor(keyOf(el));
+  });
+  const slotCards = () => document.querySelector('#file-slot .agent-note');
+  const notesBtn = document.getElementById('notes-btn');
+  const showNotes = (on) => {
+    document.body.classList.toggle('notes-off', !on);
+    notesBtn.firstChild.textContent = on ? 'Hide notes' : 'Show notes';
+  };
+  notesBtn.addEventListener('click', () => showNotes(document.body.classList.contains('notes-off')));
+  const fileNote = () => { openEditor('file'); if (!slotCards()) window.scrollTo(0, 0); };
+  document.getElementById('file-btn').addEventListener('click', fileNote);
+  submitBtn.addEventListener('click', () => { disarmSubmit(); submit(); });
+  document.getElementById('cancel-btn').addEventListener('click', cancel);
+  const headings = blocks.filter((el) => /^H[1-6]$/.test(el.tagName));
+  tocBtn.hidden = headings.length === 0;
+
+  const goBlock = (el) => { el.scrollIntoView({block: 'start'}); setCur(el, false); };
+  // a tall annotated block can push its note below the view, so the note is brought in after the block
+  const goNote = (el) => {
+    showNotes(true);
+    goBlock(el);
+    const card = document.querySelector('[data-note="' + keyOf(el) + '"]');
+    if (card) card.scrollIntoView({block: 'nearest'});
+  };
+  const goFileNote = () => {
+    showNotes(true);
+    clearCur();
+    const note = document.querySelector('[data-note="file"]');
+    if (note && slotCards()) note.scrollIntoView({block: 'nearest'}); else window.scrollTo(0, 0);
+  };
+
+  // the terminal look moves the header to the bottom, so the visible page starts at the viewport top
+  const topEdge = () => (data.style === 'terminal' ? 0 : document.querySelector('header').getBoundingClientRect().bottom + 1);
+  // manual scrolling can leave the current line outside the viewport
+  const curLine = () => {
+    const top = topEdge();
+    const r = cur && cur.getBoundingClientRect();
+    return r && r.bottom > top && r.top < window.innerHeight ? Number(cur.dataset.ls) : null;
+  };
+  // macOS 26 WebKit stops painting after a scripted instant scroll, so Page Up/Down scroll natively; the current
+  // line then follows the page once it settles, or the next j/k would jump back to it
+  const followPage = () => {
+    const top = topEdge();
+    const inView = (b) => { const r = b.getBoundingClientRect(); return r.top >= top && r.top < window.innerHeight; };
+    setCur(blocks.find(inView) || blocks.findLast((b) => b.getBoundingClientRect().top < top), false);
+  };
+  const settlePage = () => { if (paging) followPage(); };
+  window.addEventListener('scroll', () => {
+    if (!paging) return;
+    clearTimeout(paging);
+    paging = setTimeout(followPage, 100);
+  });
+  const pageKey = (ev, dir) => {
+    const room = dir > 0 ? window.scrollY + window.innerHeight < document.documentElement.scrollHeight - 1 : window.scrollY > 0;
+    if (room) { clearTimeout(paging); paging = setTimeout(followPage, 100); return; }
+    ev.preventDefault();
+    setCur(blocks[dir > 0 ? blocks.length - 1 : 0]);
+  };
+  const openToc = () => {
+    const line = curLine();
+    const top = topEdge();
+    let home = 0;
+    headings.forEach((h, n) => { if (line !== null ? Number(h.dataset.ls) <= line : h.getBoundingClientRect().top <= top) home = n; });
+    openPick(headings.map((h) => ({label: h.dataset.ls, text: h.textContent, level: Number(h.tagName[1]), go: () => goBlock(h)})), home, 'search headings');
+  };
+
+  const lineNotes = () => Array.from(notes.keys()).filter((k) => k !== 'file').map((k) => findBlock(k)).filter(Boolean)
+    .sort((a, b) => Number(a.dataset.ls) - Number(b.dataset.ls));
+  const openNotes = () => {
+    const items = [];
+    if (notes.has('file')) items.push({label: 'file', text: notes.get('file').split('\n')[0], level: 1, go: goFileNote});
+    const line = cur ? Number(cur.dataset.ls) : null;
+    let home = 0;
+    for (const el of lineNotes()) {
+      if (line !== null && Number(el.dataset.ls) <= line) home = items.length;
+      items.push({label: el.dataset.ls, text: notes.get(keyOf(el)).split('\n')[0], level: 1, go: () => goNote(el)});
+    }
+    openPick(items, home, 'search notes');
+  };
+  // a search from the scroll position alone finds the same card again once it is centered, or when the
+  // scroll is clamped near the end
+  const nextOpen = () => {
+    const open = new Set(unanswered().map((n) => cardOf.get(n.id)));
+    if (!open.size) return;
+    const cards = Array.from(document.querySelectorAll('.agent-note'));
+    const from = (document.activeElement.closest && document.activeElement.closest('.agent-note')) || usedCard;
+    const shown = (el) => { const r = el.getBoundingClientRect(); return r.bottom > topEdge() && r.top < window.innerHeight; };
+    let start = from && shown(from) ? cards.indexOf(from) + 1 : cards.findIndex((c) => c.getBoundingClientRect().top >= topEdge());
+    if (start < 0) start = 0;
+    for (let i = 0; i < cards.length; i++) {
+      const c = cards[(start + i) % cards.length];
+      if (open.has(c)) { goCard(c, c.querySelector('input') ? 'input' : '.an-text'); return; }
+    }
+  };
+
+  // the file note sits at position zero, and no current line counts as being on it
+  const stepNote = (dir) => {
+    const cycle = (notes.has('file') ? [null] : []).concat(lineNotes());
+    if (!cycle.length) return;
+    const line = cur ? Number(cur.dataset.ls) : null;
+    let target;
+    if (line === null) {
+      const lines = cycle.filter((x) => x !== null);
+      target = dir > 0 ? (lines[0] || null) : cycle[cycle.length - 1];
+    } else if (dir > 0) {
+      target = cycle.find((x) => x !== null && Number(x.dataset.ls) > line);
+      if (target === undefined) target = cycle[0];
+    } else {
+      const before = cycle.filter((x) => x === null || Number(x.dataset.ls) < line);
+      target = before.length ? before[before.length - 1] : cycle[cycle.length - 1];
+    }
+    if (target === null) goFileNote(); else goNote(target);
+  };
+
+  wirePickers();
+
+  document.addEventListener('keydown', (ev) => {
+    settlePage();
+    if (!tocEl.hidden) { tocKeys(ev); return; }
+    if (noteKeyDown(ev)) return;
+    if (editing || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    if (ev.key === 'j' || ev.key === 'ArrowDown') { ev.preventDefault(); walk(1); }
+    if (ev.key === 'k' || ev.key === 'ArrowUp') { ev.preventDefault(); walk(-1); }
+    // a wide table scrolls in its own box, which WebKit does not keyboard-scroll without a focusable element in it
+    const table = cur && cur.closest('table');
+    if (table && !ev.shiftKey && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')) {
+      ev.preventDefault();
+      table.scrollBy({left: ev.key === 'ArrowRight' ? 40 : -40, behavior: 'instant'});
+    }
+    if (ev.key === 'PageDown' || ev.key === 'PageUp') pageKey(ev, ev.key === 'PageDown' ? 1 : -1);
+    if (ev.key === 'Home' || ev.key === 'End') {
+      ev.preventDefault();
+      const end = ev.key === 'End';
+      window.scrollTo({top: end ? document.documentElement.scrollHeight : 0, behavior: 'instant'});
+      setCur(blocks[end ? blocks.length - 1 : 0], false);
+    }
+    if ((ev.key === 'Enter' || ev.key === 'a') && cur) { ev.preventDefault(); openEditor(keyOf(cur)); }
+    if (ev.key === 'f' || ev.key === 'A') { ev.preventDefault(); fileNote(); }
+    if (ev.key === 't') { ev.preventDefault(); openToc(); }
+    if (ev.key === 's') { ev.preventDefault(); showNotes(document.body.classList.contains('notes-off')); }
+    if (ev.key === 'm') { ev.preventDefault(); openNotes(); }
+    if (ev.key === 'i') { ev.preventDefault(); openAgents(); }
+    if (ev.key === 'u') { ev.preventDefault(); nextOpen(); }
+    if (ev.key === 'n') { ev.preventDefault(); stepNote(1); }
+    if (ev.key === 'p') { ev.preventDefault(); stepNote(-1); }
+    // a held esc auto-repeats, which would arm and confirm the discard in one press
+    if (ev.key === 'Escape' || ev.key === 'Q') { ev.preventDefault(); if (!ev.repeat) cancel(); }
+    if (ev.key === 'q') { ev.preventDefault(); if (!ev.repeat) { disarmSubmit(); submit(); } }
+  });
+
+  restoreAnswers();
+  renderCards();
+  document.getElementById('inbox-btn').hidden = !agentNotes.length;
+  updateAgentCount();
+  try {
+    const saved = JSON.parse(localStorage.getItem(storeKey) || '[]');
+    for (const [k, v] of saved) if (k === 'file' || findBlock(k)) notes.set(k, v);
+  } catch (e) { /* storage is optional */ }
+  for (const k of notes.keys()) renderNote(k);
+  updateCount();
+  restSubmit();
+  layout();
+  if (document.fonts) document.fonts.ready.then(layout);
+})();
+</script>
+</body>
+</html>

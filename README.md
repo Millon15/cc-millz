@@ -24,6 +24,7 @@ Provenance: several of these plugins were generalized out of a private codebase 
 |--------|-------------|
 | [🪧 agterm-lanes](plugins/agterm-lanes/README.md) | Self-labelling panes, reboot recovery, switching a pane to the session `/recall` found, and an opt-in prompt to close a finished task |
 | [📝 annotate-document](plugins/annotate-document/README.md) | Review any plan, document, HTML page or draft as a rendered page over your agterm session: click a line to leave a note, answer the agent's questions on cards, submit. umputun's annotate-document recipe, vendored unmodified and pinned by sha256 |
+| [❓ ask-webrev](plugins/ask-webrev/README.md) | Claude Code questions open as a page over your agterm session instead of the built-in dialog: context for each question that you can comment on, the options as cards, and any question can stay unanswered. Built on umputun's webrev page |
 | [🤖 codex-delegation](plugins/codex-delegation/README.md) | Codex CLI as a second-tier workforce under Claude's orchestration, through tracked jobs with one record per run |
 | [🧰 essentials](plugins/essentials/README.md) | General-purpose personal skills — code-style, concise-writing, q-sql, qsv, `/e15`, `/tldr`, `/unpack`, and `/recall`, which finds a past Claude session from a vague description and switches to it |
 | [📄 gws-workspace](plugins/gws-workspace/README.md) | Google Workspace from an agent through the `gws` CLI — Docs, Sheets, Slides, Tasks, Drive, the `+read`/`+write` helpers, and the finding that a highlighted Docs comment is a browser-UI path only. Extracted from a private monorepo. |
@@ -86,7 +87,7 @@ Every plugin's portable skills, re-shaped as a self-contained [apm](https://gith
 - **Skill names**: `<plugin>-<skill>` (`merge-kit-resolve`, `essentials-code-style`), or the bare name when it equals the plugin (`idea-config`, `video-reader`).
 - **Scripts travel inside the skill**: copied under `_plugin/`; the exported SKILL.md sets `SKILL_DIR` and calls `${SKILL_DIR}/_plugin/scripts/…`; script bytes and executable bits are kept as they are.
 - **Commands**: a slash command becomes a Codex entry-point skill of the same name, body embedded.
-- **Skipped, with a reason each**: anything that needs Claude's installed-plugin registry, `${CLAUDE_PLUGIN_ROOT}` at runtime, a registered agent, or this repo's layout. `export/report.json` lists every included and skipped item per plugin; nine plugins export nothing yet (agterm-lanes, codex-delegation, peer-chat, peer-chat-bg, plan, ralphex-revmux, statusline, toolsmith, voice-call) and get no `export/` directory, only report rows.
+- **Skipped, with a reason each**: anything that needs Claude's installed-plugin registry, `${CLAUDE_PLUGIN_ROOT}` at runtime, a registered agent, or this repo's layout. `export/report.json` lists every included and skipped item per plugin; ten plugins export nothing yet (agterm-lanes, ask-webrev, codex-delegation, peer-chat, peer-chat-bg, plan, ralphex-revmux, statusline, toolsmith, voice-call) and get no `export/` directory, only report rows.
 - **Stale output**: the script moves removed files to the Trash (`trash` CLI), never `rm`.
 - **Tests**: `tests/apm-export.test.ts`, run by `make test-ts`.
 

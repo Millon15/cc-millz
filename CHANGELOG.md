@@ -1,5 +1,17 @@
 # Changelog
 
+## ask-webrev v0.1.0 - 2026-12-26
+
+### Added
+
+- New plugin for Claude Code in agterm. Every `AskUserQuestion` call opens as a page over the session instead of the
+  built-in dialog: Claude's context for each question, then the question with its options.
+- You can comment on any paragraph, list item, table row or code line, answer only some questions, or answer none. A
+  skipped question comes back as skipped, and Claude is told to answer your comments before it asks again.
+- A question without context is refused once, with instructions on what to add. The retry opens the page either way.
+- Nothing on the page loads from the network. A remote image shows as its description and address.
+- `ASK_WEBREV=0` keeps the built-in dialog for one session.
+
 ## essentials v0.10.0 - 2026-12-25
 
 ### Changed

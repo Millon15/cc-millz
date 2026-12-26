@@ -12,7 +12,7 @@ PACKAGES = {
     "session-start-peer.sh": ("peer-chat", "peer-chat-bg"),
 }
 WEBREV_SOURCE = ROOT / "plugins/annotate-document/skills/webrev"
-WEBREV_COPY = ROOT / "plugins/peer-chat/scripts/webrev"
+WEBREV_COPIES = [ROOT / "plugins" / name / "scripts/webrev" for name in ("peer-chat", "ask-webrev")]
 WEBREV_SKIPPED = {"SKILL.md"}
 
 
@@ -31,12 +31,14 @@ def tree_files(root):
 
 
 def webrev_pairs():
-    return [(WEBREV_SOURCE / name, WEBREV_COPY / name) for name in sorted(tree_files(WEBREV_SOURCE))]
+    names = sorted(tree_files(WEBREV_SOURCE))
+    return [(WEBREV_SOURCE / name, dest / name) for dest in WEBREV_COPIES for name in names]
 
 
 def webrev_leftovers():
     """Copies whose source is gone: reported, never deleted here."""
-    return [WEBREV_COPY / name for name in sorted(tree_files(WEBREV_COPY) - tree_files(WEBREV_SOURCE))]
+    names = tree_files(WEBREV_SOURCE)
+    return [dest / name for dest in WEBREV_COPIES for name in sorted(tree_files(dest) - names)]
 
 
 def executable(path):

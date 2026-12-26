@@ -34,6 +34,13 @@
       "skipped": []
     },
     {
+      "name": "ask-webrev",
+      "version": "0.1.0",
+      "included": [],
+      "skipped": [],
+      "note": "No portable skills; no package emitted. Hooks and registered agents are not exported."
+    },
+    {
       "name": "codex-delegation",
       "version": "0.2.1",
       "included": [],
