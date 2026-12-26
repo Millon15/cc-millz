@@ -46,10 +46,10 @@ Millon15 personal Claude Code plugin marketplace — skills, agents, (future) ho
 
 - `.claude-plugin/marketplace.json` — Claude marketplace catalog; also lists `pstack`, a git-subdir mirror of cursor/plugins with no directory here
 - `.agents/plugins/marketplace.json` — Codex marketplace catalog, one entry per plugin that ships a `.codex-plugin/plugin.json`
-- `plugins/agterm-lanes/` — self-labelling agterm panes, reboot recovery and an optional end-of-task offer (5 hook events, macOS + agterm only)
+- `plugins/agterm-lanes/` — self-labelling agterm panes, reboot recovery, the pane switch behind `/recall` and an optional end-of-task offer (5 hook events, macOS + agterm only)
 - `plugins/annotate-document/` — umputun's `webrev` review page, vendored verbatim (1 skill + upstream sync script, macOS + agterm only); `scripts/sync-peer-chat-shared.py` copies it into `plugins/peer-chat/scripts/webrev/`
 - `plugins/codex-delegation/` — Codex CLI second-tier delegation (3 skills, 1 agent, the `codex-job` adapter); Claude-side only, no Codex manifest
-- `plugins/essentials/` — general-purpose personal skills and commands (code-style, concise-writing, q-sql, qsv, /e15, /recall, /tldr, /unpack)
+- `plugins/essentials/` — general-purpose personal skills and commands (code-style, concise-writing, q-sql, qsv, /e15, /recall with its search script, /tldr, /unpack)
 - `plugins/gws-workspace/` — Google Workspace through the `gws` CLI (1 skill + references)
 - `plugins/idea-config/` — JetBrains `.idea/` reading, diagnosis and hand-editing for any IntelliJ-platform IDE (1 skill + references + doctor script)
 - `plugins/merge-kit/` — conflict resolution and merge forensics (2 commands + scripts)

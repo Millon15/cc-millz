@@ -189,13 +189,28 @@ role_style() {
 }
 
 apply_lane() {
-	ctl session rename "$emoji $1" --target "$AGTERM_SESSION_ID" >/dev/null 2>&1
+	lane_ctl rename "$emoji $1" >/dev/null 2>&1
 	rc_name=$?
-	ctl session background color "$tint" --target "$AGTERM_SESSION_ID" >/dev/null 2>&1
+	lane_ctl background color "$tint" >/dev/null 2>&1
 	rc_bg=$?
-	ctl session tint "$label_tint" --on name --target "$AGTERM_SESSION_ID" >/dev/null 2>&1
+	lane_ctl tint "$label_tint" --on name >/dev/null 2>&1
 	rc_tint=$?
 	log "$emoji $1 [$tint $label_tint] rename=$rc_name bg=$rc_bg tint=$rc_tint"
+}
+
+lane_ctl() {
+	set -- session "$@" --target "$AGTERM_SESSION_ID"
+	if [ -n "${resume_window:-}" ]; then set -- "$@" --window "$resume_window"; fi
+	ctl "$@"
+}
+
+resume_lane() {
+	inside_agterm || return 0
+	resume_window=${AGTERM_WINDOW_ID:-}
+	claim_once "$AGTERM_SESSION_ID" || :
+	name=$(normalise "$1")
+	role_style "$(infer_role "$name")"
+	apply_lane "$name"
 }
 
 # A slash command lands in the transcript as `<command-name>/rename</command-name> …
@@ -243,5 +258,9 @@ main() {
 	apply_lane "$name"
 }
 
-main
+if [ "${1:-}" = --resumed ]; then
+	resume_lane "$2"
+else
+	main
+fi
 exit 0

@@ -1,7 +1,7 @@
 {
   "name": "agterm-lanes",
-  "description": "Label agterm panes from Claude titles, restore Claude and Codex after a reboot, and optionally ask whether to close a session when Claude finishes a task.",
-  "version": "0.5.0",
+  "description": "Label agterm panes, switch Claude conversations with /recall, restore Claude and Codex after a reboot, and optionally offer to close a finished task.",
+  "version": "0.6.0",
   "author": {
     "name": "Millon15"
   }

@@ -24,6 +24,24 @@ Run more than two Claude Code sessions at once and the sidebar becomes a wall of
 | hook | `SessionEnd` | 🧹 `agterm-pair.sh disarm` — a deliberate exit (`/exit`, `/clear`, logout) drops the pane from its record |
 | hook | `SessionStart`, `Stop`, `UserPromptSubmit`, `SessionEnd` | 🏁 `agterm-offer.sh` offers to close a finished task and withdraws the offer on new work. Off by default. |
 | script | `on app.launched` | ♻️ `agterm-pair.sh resurrect` — after a reboot, restarts each armed pane that came back as a plain shell |
+| script | `/recall` | 🔎 `agterm-switch.sh` checks the calling Claude process and focuses or resumes a conversation |
+
+## 🔎 Resume by description
+
+With `essentials` installed, type `/recall the session about the flaky export check` in a fresh Claude pane.
+**This now switches by default.** Use `/recall --report <description>` for the old report. A plain request to find
+a conversation also gives a report. Ask to find and resume to switch.
+
+- **Already open.** The helper selects the window, session and split side that owns the conversation. The finder
+  stays open. If a running Claude has no verified pane, the helper stops.
+- **Closed.** In a local Live pane, the helper replaces the finder with Claude in the matched project directory.
+  The new shell applies the saved title or a short session label. The sidebar label belongs to the whole split.
+  Resuming by ID can restore the earlier permission mode. A simultaneous resume elsewhere can still race this check.
+- **Check first.** `bash agterm-switch.sh --check <uuid>` runs the Python 3 checks without changing focus or restarting.
+  Run it from Claude's Bash tool. It needs the interactive Claude registry, a complete zmx inventory and permission
+  to inspect process ancestry. Scratch terminals and ambiguous project directories are refused.
+- **Recovery.** Save the finder command displayed by `/recall` before replacement. A restart can end the caller
+  before a reply arrives. If the outcome is unknown, inspect the pane before trying again.
 
 ## 🏁 End-of-task offer
 

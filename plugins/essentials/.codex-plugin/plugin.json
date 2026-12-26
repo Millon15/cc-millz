@@ -1,6 +1,6 @@
 {
   "name": "essentials",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Millon15's general-purpose personal skills and commands — code-style (personal code taste: declarative orchestrators, SLAP, flat control flow, typed VOs, fail-fast), concise-writing (the compression procedure for comments, commits, PR descriptions and team sends), q-sql (harelba's q CLI: SQL over CSV/TSV/command output/sqlite), qsv (dathere's qsv CLI: inspect, clean, dedup, join, validate, convert CSV) and everyday shortcuts like /e15, /tldr, /recall, /unpack. Opinionated preference set — enable for a team only as a deliberate owner decision.",
   "author": {
     "name": "Millon15"

@@ -1,5 +1,28 @@
 # Changelog
 
+## essentials v0.10.0 - 2026-12-25
+
+### Changed
+
+- **`/recall` now switches by default.** `/recall <description>` finds a past Claude session and turns this agterm pane
+  into it. The report it used to print is `/recall --report <description>`, which never switches.
+- Claude also starts it from plain words such as "find and resume the session where we fixed the export check". A
+  request only to find a session gives the report.
+- `/recall` is no longer in the Codex export: it depends on Claude Code's own session files and plugin registry.
+
+### Added
+
+- `scripts/recall-search.py` ranks sessions from every project by what you typed and by their stored titles, and prints
+  excerpts of the best 25. It runs locally and keeps no index.
+
+## agterm-lanes v0.6.0 - 2026-12-25
+
+### Added
+
+- `agterm-switch.sh <session-id>` turns the calling Claude's pane into another Claude session, or jumps to the pane where
+  that session is already open. It refuses, with nothing changed, when it cannot prove that the caller owns the pane.
+  `--check` runs the same checks without switching. It needs agterm's Live sessions mode.
+
 ## annotate-document v0.1.0 - 2026-12-25
 
 ### Added

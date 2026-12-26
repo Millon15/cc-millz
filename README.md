@@ -22,10 +22,10 @@ Provenance: several of these plugins were generalized out of a private codebase 
 
 | Plugin | Description |
 |--------|-------------|
-| [🪧 agterm-lanes](plugins/agterm-lanes/README.md) | Self-labelling panes, reboot recovery and an opt-in prompt to close a finished task |
+| [🪧 agterm-lanes](plugins/agterm-lanes/README.md) | Self-labelling panes, reboot recovery, switching a pane to the session `/recall` found, and an opt-in prompt to close a finished task |
 | [📝 annotate-document](plugins/annotate-document/README.md) | Review any plan, document, HTML page or draft as a rendered page over your agterm session: click a line to leave a note, answer the agent's questions on cards, submit. umputun's annotate-document recipe, vendored unmodified and pinned by sha256 |
 | [🤖 codex-delegation](plugins/codex-delegation/README.md) | Codex CLI as a second-tier workforce under Claude's orchestration, through tracked jobs with one record per run |
-| [🧰 essentials](plugins/essentials/README.md) | General-purpose personal skills — code-style, concise-writing, q-sql, qsv, `/e15`, `/tldr`, `/recall`, `/unpack` |
+| [🧰 essentials](plugins/essentials/README.md) | General-purpose personal skills — code-style, concise-writing, q-sql, qsv, `/e15`, `/tldr`, `/unpack`, and `/recall`, which finds a past Claude session from a vague description and switches to it |
 | [📄 gws-workspace](plugins/gws-workspace/README.md) | Google Workspace from an agent through the `gws` CLI — Docs, Sheets, Slides, Tasks, Drive, the `+read`/`+write` helpers, and the finding that a highlighted Docs comment is a browser-UI path only. Extracted from a private monorepo. |
 | [🧩 idea-config](plugins/idea-config/README.md) | Read, diagnose and hand-edit a JetBrains `.idea/` for any IntelliJ-platform IDE — VCS mappings for nested repos, source roots and package prefixes, run configs, debugger servers and path mappings, SDKs; a read-only doctor finds stale paths, unmapped repos and a running IDE that would overwrite disk edits. Extracted from a private monorepo. |
 | [🔀 merge-kit](plugins/merge-kit/README.md) | Conflict resolution and merge forensics for any repo — profile-driven, forge read from `origin`, nothing silently reverted. Extracted from a private monorepo. |
