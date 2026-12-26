@@ -1,5 +1,13 @@
 # Changelog
 
+## agterm-lanes v0.5.0 - 2026-12-25
+
+### Added
+
+- Set `LANE_OFFER=1` to let Claude offer **Continue** or **Close session** after a finished task. Continue is the
+  default. A new prompt to the same Claude withdraws the offer. Close checks the split and companions again before
+  closing the group. The lane adopts the current title without typing `/rename` during an offer.
+
 ## agterm-lanes v0.4.1 - 2026-12-25
 
 ### Fixed

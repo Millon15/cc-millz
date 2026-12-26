@@ -207,6 +207,8 @@ user_renamed_manually() {
 
 should_type_rename() {
 	[ "$LANE_TYPE_RENAME" = "1" ] || return 1
+	# this Stop also opens the end-of-task dialog, and a Return typed here would answer it
+	[ ! -e "$(offer_file)" ] || return 1
 	user_renamed_manually || return 0
 	log "manual /rename found, adopting the title as-is"
 	return 1

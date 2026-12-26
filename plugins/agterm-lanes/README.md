@@ -10,7 +10,7 @@ Run more than two Claude Code sessions at once and the sidebar becomes a wall of
 
 - **Claude already knows what the session is about** — it auto-titles every conversation. The lane just types a bare `/rename`, reads the new title back, and mirrors it. No extra model call, no cost, no latency.
 - **Fires on the first `Stop` *or* the first question** — a turn that asks you something never ends, so it emits no `Stop`. Without the second trigger a session can sit unnamed forever on one unanswered question.
-- **Never types into a dialog.** On the question path a prompt is on screen and a Return would answer it, so that path only adopts the auto-title.
+- **Never types into a dialog.** When Claude asks a question or records a task offer, the lane adopts the current title without typing `/rename`.
 - **Status belongs to agterm, role belongs to the name.** The lane never writes agent status: agterm's own Claude adapter does, alone, so the glyph keeps the turn state (active / blocked / completed). Role shows as the emoji and the colour of the sidebar name.
 - **A reboot brings the pair back** — each Claude or Codex pane arms a record with its live session id, and agterm's `app.launched` hook restarts every armed pane that came back as a bare shell.
 - **One name per pane, and yours wins.** The claim is keyed on the agterm pane, not on Claude's session id, and a `/rename <name>` you typed is adopted as-is instead of regenerated. Headless `claude -p` children (ralphex, revmux, anything `--print` started from a Bash tool) inherit the pane's `AGTERM_*` — every hook refuses them, so they can no longer rename, re-tint or re-pin the pane the interactive Claude owns.
@@ -22,7 +22,29 @@ Run more than two Claude Code sessions at once and the sidebar becomes a wall of
 | hook | `Stop`, `PreToolUse` | 🪧 `agterm-lane.sh` — names the lane once from Claude's session title, then applies a role emoji, pane tint and name colour inferred from it |
 | hook | `SessionStart` | 📌 `agterm-pair.sh arm` — records this pane's live session id, cwd and resume command in `~/.local/state/agterm-lanes/pairs/<session>.json` |
 | hook | `SessionEnd` | 🧹 `agterm-pair.sh disarm` — a deliberate exit (`/exit`, `/clear`, logout) drops the pane from its record |
+| hook | `SessionStart`, `Stop`, `UserPromptSubmit`, `SessionEnd` | 🏁 `agterm-offer.sh` offers to close a finished task and withdraws the offer on new work. Off by default. |
 | script | `on app.launched` | ♻️ `agterm-pair.sh resurrect` — after a reboot, restarts each armed pane that came back as a plain shell |
+
+## 🏁 End-of-task offer
+
+Set `LANE_OFFER` to `"1"` in the `env` section of Claude Code settings and start a new session. Leave it unset to
+disable offers. Install agterm's agent status hooks (see Tuning) so the plugin can see active and blocked agents.
+
+- **When it appears.** At session start, `agterm-offer.sh brief` tells interactive Claude how to mark a finished task
+  with `done` and a short summary. Claude should skip questions, paused tasks and work still awaiting a review or job.
+  The next matching `Stop` opens one dialog. Claude can miss a task boundary. You can still close a session with ⌘W.
+- **Continue** is the default. Return on the default, Escape or a 12-hour timeout keeps the session open. A background
+  session shows the dialog when you visit. A new prompt to the same Claude, including a peer message, withdraws the
+  offer. The plugin never types `/clear`.
+- **Close session** ends the listed session, its split and its companions together. The plugin checks the group before
+  opening and again after you choose Close. An active or blocked agent, unknown program, open question, overlay or
+  scratch terminal (even hidden) prevents closing. A changed group stays open. An idle Codex split can close with Claude.
+- **Check for drafts.** A shell waiting for input can look idle. The checks miss unsent text and work another pane
+  starts and finishes between checks. A new companion can join after the final check. Closing can lose work immediately
+  if you disabled undo after closing in agterm.
+
+Only interactive Claude can offer. Headless runs, peer-chat workers and sessions with Codex as the primary agent
+cannot. The `UserPromptSubmit` and `SessionEnd` hooks run `agterm-offer.sh withdraw` to cancel a pending offer.
 
 ## ♻️ Reboot recovery
 

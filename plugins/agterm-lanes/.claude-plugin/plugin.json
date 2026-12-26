@@ -1,7 +1,7 @@
 {
   "name": "agterm-lanes",
-  "description": "Turn every agterm pane running Claude Code into a self-labelling lane: the session names itself from Claude's own title, picks a role emoji, pane tint and name colour, and arms its pane so a reboot brings the Claude/Codex pair back instead of two bare shells.",
-  "version": "0.4.1",
+  "description": "Label agterm panes from Claude titles, restore Claude and Codex after a reboot, and optionally ask whether to close a session when Claude finishes a task.",
+  "version": "0.5.0",
   "author": {
     "name": "Millon15"
   }

@@ -75,3 +75,9 @@ is_headless_argv() {
 	esac
 	return 1
 }
+
+# The end-of-task offer of this pane: agterm-offer.sh owns the file, agterm-lane.sh only tests for it.
+offer_file() {
+	printf '%s/offers/%s.json' \
+		"${AGTERM_LANES_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/agterm-lanes}" "${AGTERM_PANE_ID:-none}"
+}
