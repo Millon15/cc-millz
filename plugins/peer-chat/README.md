@@ -37,11 +37,30 @@ own configuration.
 | script | `scripts/peer-chat.py` | 📨 the adapter: resolves the peer pane and its harness, labels the sender, hands delivery to the engine; one line; a send with `--slug` or `--queue` goes to the paste sender instead |
 | script | `scripts/vendor/peer-chat.py` | 🧱 the vendored engine: composer and caret checks, 197-byte marked events, submit confirmation |
 | script | `scripts/peer-chat-paste.py` | 📄 the multi-line send: resolves the peer, enforces the ask ledger (`--slug`), waits out a dialog in the peer pane (`--wait`, exit 2 and one notice when it outlasts the budget), wraps prose, bracketed paste, confirms the tail in the composer, submits |
-| script | `scripts/peer-chat-review-page.py` | 💬 render a `proposal-vN.md` as a commentable agterm page (`peer-chat-review-page.html`), wait until the user sends, save `NN-user-comments-vN.json` in the topic dir; exit 3 when the page closes unsent |
+| skill | `/peer-chat:design` | 💬 review an immutable proposal in the bundled webrev page and decide whether to build |
+| script | `scripts/peer-chat-review-page.py` | save validated answers to `NN-user-comments-vN.json` and resume an interrupted review with `--wait` |
 | script | `scripts/peer-chat-spawn.sh` | 🪟 open the other pane and start any harness + model; falls back to the other harness when the requested one cannot start (`--fallback`, `--no-fallback`); `--restart` relaunches the peer after an update; `--resume <id|last>` brings back a saved peer session with its context; `--explain` prints the resolved config |
 | script | `scripts/peer-chat-install.sh` | 🔧 copy the adapter, engine and paste sender onto PATH and write the three Codex approval rules; `--check` reports |
 | script | `scripts/sync-upstream.sh` | 🔄 re-vendor from umputun/agterm, re-pin the sha256 and stage upstream's skill files for a hand merge |
 | hook | `SessionStart` | 🔔 `scripts/session-start-peer.sh agterm` injects the peer-mode directive on startup, resume, clear and compact. Opt-in through `~/.claude/peer-chat.mode`; text only, it never opens a pane |
+
+## Review a proposal
+
+`/peer-chat:design` uses its own copy of [webrev](../annotate-document/README.md).
+Click a paragraph, table row or code line to comment. Press `f` for a file note and `m` for the list.
+Submit saves the open editor. A file note lets you defer unanswered questions.
+Changing the theme can discard unsent notes. Markdown images may load over the network.
+
+Choosing **Implement it as written** and submitting every recommended option with no notes or typed
+answers authorizes Build for this revision. Other choices go back for clarification or revision.
+The page trusts your local agterm session. Another program with socket access can submit a result.
+Use chat confirmation if you cannot trust the origin of an answer.
+
+The adapter checks the agreed SHA-256 before opening and after submission. It prints a private run
+record path on stderr. If the wait stops, run the adapter with `--wait "<run record>"` in the same
+session. A saved raw result can be validated again. Otherwise recovery depends on agterm retaining the
+page outcome. Exit 3 means dismissal, 2 means invalid input or a changed proposal, and 1 means a
+review failure. Only a validated result with `clean: true` can authorize Build through the page.
 
 ## Peer mode on every session
 

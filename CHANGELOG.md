@@ -1,5 +1,34 @@
 # Changelog
 
+## annotate-document v0.1.0 - 2026-12-25
+
+### Added
+
+- New plugin. `/annotate-document:webrev <file>` opens a plan, a document, an HTML page or a draft as a rendered page
+  over the agterm session, and hands your notes and answers back to the agent with file and line.
+- umputun's annotate-document recipe ships unmodified from agterm commit `0d7c250`, pinned by sha256 in `UPSTREAM.md`.
+  `scripts/sync-upstream.sh` pulls a newer version.
+
+## peer-chat v0.21.0 - 2026-12-25
+
+### Changed
+
+- `/peer-chat:design` opens proposals in the `webrev` page instead of its own. Open choices are cards you click, a
+  comment you were still typing is saved when you submit, and the whole page works from the keyboard. The always-visible
+  comments sidebar is gone: press `m` for the list of notes and `f` for a note on the whole file.
+- Every proposal page starts with a decision card, so an empty submit is no longer possible. A clean "Implement it as
+  written" starts `/peer-chat:build` for exactly that proposal. Any note, typed text or option other than the
+  recommended one produces a new revision first.
+
+### Added
+
+- `peer-chat-review-page.py --wait <run record>` picks up a page whose waiting command died. `--sha256` checks the
+  proposal before the page opens and again after you answer.
+
+### Removed
+
+- `peer-chat-review-page.html`.
+
 ## agterm-lanes v0.5.0 - 2026-12-25
 
 ### Added

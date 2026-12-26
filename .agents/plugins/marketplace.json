@@ -139,6 +139,17 @@
       "category": "Productivity"
     },
     {
+      "name": "annotate-document",
+      "source": {
+        "source": "local",
+        "path": "./plugins/annotate-document"
+      },
+      "policy": {
+        "installation": "AVAILABLE"
+      },
+      "category": "Developer Tools"
+    },
+    {
       "name": "skill-eval",
       "source": {
         "source": "local",

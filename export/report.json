@@ -9,6 +9,31 @@
       "note": "No portable skills; no package emitted. Hooks and registered agents are not exported."
     },
     {
+      "name": "annotate-document",
+      "version": "0.1.0",
+      "included": [
+        {
+          "source": "skills/webrev/SKILL.md",
+          "name": "annotate-document-webrev",
+          "assets": [
+            "LICENSE.agterm",
+            "LICENSE.apm-export",
+            "SKILL.md",
+            "assets/highlight-11.11.1.LICENSE",
+            "assets/highlight-11.11.1.min.js",
+            "assets/markdown-it-14.1.0.LICENSE",
+            "assets/markdown-it-14.1.0.min.js",
+            "assets/page.html",
+            "assets/render.html",
+            "assets/shared.js",
+            "assets/webrev.css",
+            "scripts/webrev.py"
+          ]
+        }
+      ],
+      "skipped": []
+    },
+    {
       "name": "codex-delegation",
       "version": "0.2.1",
       "included": [],
@@ -171,7 +196,7 @@
     },
     {
       "name": "peer-chat",
-      "version": "0.20.0",
+      "version": "0.21.0",
       "included": [],
       "skipped": [
         {

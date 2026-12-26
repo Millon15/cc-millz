@@ -44,7 +44,14 @@ setup() {
     grep -qF 'scripts/peer-chat-review-page.py" --proposal' "$PANE/design/SKILL.md"
     grep -qF 'NN-user-comments-vN.json' "$PANE/design/SKILL.md"
     grep -qF 'Exit 3 means the page closed' "$PANE/design/SKILL.md"
-    [ -f "${REPO_ROOT}/plugins/peer-chat/scripts/peer-chat-review-page.html" ]
+    [ ! -e "${REPO_ROOT}/plugins/peer-chat/scripts/peer-chat-review-page.html" ]
+    [ -f "${REPO_ROOT}/plugins/peer-chat/scripts/webrev/scripts/webrev.py" ]
+    grep -qF -- '--sha256 <agreed digest> [--cards <file>]' "$PANE/design/SKILL.md"
+    for skill in design build; do
+        grep -qF -- '--wait "<run record>"' "$PANE/$skill/SKILL.md"
+        grep -qF 'clean: true' "$PANE/$skill/SKILL.md"
+        ! grep -qE 'clean: true|webrev|run record' "$BG/$skill/SKILL.md"
+    done
     ! grep -qF 'review-page' "$BG/design/SKILL.md"
 }
 

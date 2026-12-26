@@ -23,6 +23,7 @@ Provenance: several of these plugins were generalized out of a private codebase 
 | Plugin | Description |
 |--------|-------------|
 | [🪧 agterm-lanes](plugins/agterm-lanes/README.md) | Self-labelling panes, reboot recovery and an opt-in prompt to close a finished task |
+| [📝 annotate-document](plugins/annotate-document/README.md) | Review any plan, document, HTML page or draft as a rendered page over your agterm session: click a line to leave a note, answer the agent's questions on cards, submit. umputun's annotate-document recipe, vendored unmodified and pinned by sha256 |
 | [🤖 codex-delegation](plugins/codex-delegation/README.md) | Codex CLI as a second-tier workforce under Claude's orchestration, through tracked jobs with one record per run |
 | [🧰 essentials](plugins/essentials/README.md) | General-purpose personal skills — code-style, concise-writing, q-sql, qsv, `/e15`, `/tldr`, `/recall`, `/unpack` |
 | [📄 gws-workspace](plugins/gws-workspace/README.md) | Google Workspace from an agent through the `gws` CLI — Docs, Sheets, Slides, Tasks, Drive, the `+read`/`+write` helpers, and the finding that a highlighted Docs comment is a browser-UI path only. Extracted from a private monorepo. |

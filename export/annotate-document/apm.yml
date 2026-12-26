@@ -1,0 +1,4 @@
+name: "annotate-document"
+version: "0.1.0"
+description: "Portable skills exported from the annotate-document plugin."
+license: "MIT"

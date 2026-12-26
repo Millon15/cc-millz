@@ -10,6 +10,11 @@
       "description": "Self-labelling agterm lanes for Claude Code — each pane names itself from Claude's own session title, takes a role emoji, pane tint and name colour, and re-pins itself so a reboot reattaches the conversation. Requires the agterm terminal (macOS)."
     },
     {
+      "name": "annotate-document",
+      "source": "./plugins/annotate-document",
+      "description": "Review any plan, document, HTML page or draft as a rendered page in an agterm overlay: click a line to leave a note, answer the agent's questions on cards, submit, and the agent gets the notes back with file and line. Ships the annotate-document recipe of umputun/agterm (MIT) unmodified, pinned by sha256, with a script that pulls newer versions. Requires agterm 0.38.1+ (macOS) and python3."
+    },
+    {
       "name": "codex-delegation",
       "source": "./plugins/codex-delegation",
       "description": "Delegate second-tier work to Codex CLI: routing to the official plugin, tracked Codex jobs for Workflow/Agent fan-out and runtime verification, one record per invocation. Requires the openai-codex plugin."

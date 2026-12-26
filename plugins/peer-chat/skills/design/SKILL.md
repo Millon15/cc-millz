@@ -64,14 +64,29 @@ Continue independent work after sending; otherwise end the turn and let the repl
    intents. A declined requirement stays visible in the open choices. Present a draft if the gate
    cannot pass.
 4. Present the proposal verbatim with both closing message IDs and the digest as separate receipts.
-   Inside agterm, open it for the user's comments: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/peer-chat-review-page.py" --proposal "<absolute proposal path>" --topic-dir "<topic dir>" --pane <your pane>`.
-   The page renders the proposal as plain Markdown with a hover Comment button on every block and a
-   comments sidebar, waits until the user sends, saves
-   `NN-user-comments-vN.json` in the topic directory and prints its path. Exit 3 means the page closed
-   unsent: ask whether to reopen it. Every comment is material input (§ Amend or hand off): send it to
-   the peer and write the next revision. Open the page only through this script, so every topic gets
-   the same layout; a script missing from the plugin means the plugin needs an update. Outside agterm,
-   share the proposal path.
+   Inside agterm, open it for the user's comments with the bundled webrev adapter.
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/peer-chat-review-page.py" --proposal "<absolute proposal path>" --topic-dir "<topic dir>" --pane <your pane> --sha256 <agreed digest> [--cards <file>]`.
+   In Codex resolve the plugin root two directories above this skill. Run in the foreground in
+   Codex without a shared server and as a background Bash task in Claude Code. Outside agterm
+   share the proposal path and wait for explicit chat approval.
+
+   For every open choice, include one question in a private JSON array in the topic directory.
+   Omit `--cards` only if there are no choices. A sample card follows.
+   `[{"kind":"question","text":"Storage?","lines":"12-14","options":[{"label":"Local","recommended":true},{"label":"Remote"}]}]`.
+   Use proposal line numbers or null. Copy labels verbatim and match the proposal's recommendation.
+   Never preselect options or include picture links. The adapter adds the decision card itself.
+
+   Keep the run record path printed on stderr. If interrupted, run the same script with only
+   `--wait "<run record>"`. Never open a second page on a missing ID. Exit 3 means the page closed
+   unsent. Ask whether to reopen. On other errors report the failure and proposal path. A lost
+   review, a preview or a raw answer cannot authorize Build.
+
+   On exit 0 read the JSON summary and `NN-user-comments-vN.json`. Only `clean: true` on the current
+   revision authorizes Build by page. Verify the record covers every choice and matches the
+   proposal, digest and recommendations. The user must select "Implement it as written" and every
+   recommendation with no notes or free text. Never submit the page yourself. If provenance is
+   uncertain, ask in chat. Send all changes to the peer for a fresh revision. Keep deferred
+   questions open and ask what to change if "Revise" has no explanation.
    Stop at presentation until the user explicitly authorizes implementation of that revision.
 
 ## Amend or hand off
@@ -80,8 +95,8 @@ Continue independent work after sending; otherwise end the turn and let the repl
   changed proposal bytes as a new immutable revision and obtain both closes and fresh user approval.
 - On resume, recover the exact proposal, peer receipts and user decision. Repeat the hash and
   ledger checks before handing off. Stale or mismatched receipts return to convergence.
-- On the user's explicit go-word, carry the proposal's absolute path, digest, coordinator, slug and
-  the actual approval turn into Build. Invoke
+- On explicit chat approval or a verified clean page, carry the proposal's absolute path, digest, coordinator, slug and
+  the approval turn or the run record and comments path into Build. Invoke
   `/peer-chat:build <absolute proposal path> --slug <same slug>`. Include `--state <coordinator state path>`
   for a cross-repo build.
 - Build Phase 0 writes the only `design.md` snapshot and owns fresh context. The engine's ordinary

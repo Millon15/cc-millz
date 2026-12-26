@@ -67,7 +67,7 @@ Apply the topic setup below during preflight, before opening the conversation.
   changed proposal bytes as a new immutable revision and obtain both closes and fresh user approval.
 - On resume, recover the exact proposal, peer receipts and user decision. Repeat the hash and
   ledger checks before handing off. Stale or mismatched receipts return to convergence.
-- On the user's explicit go-word, carry the proposal's absolute path, digest, coordinator, slug and
-  the actual approval turn into Build. @DESIGN_HANDOFF@
+- On @DESIGN_APPROVAL@, carry the proposal's absolute path, digest, coordinator, slug and
+  @APPROVAL_EVIDENCE@ into Build. @DESIGN_HANDOFF@
 - Build Phase 0 writes the only `design.md` snapshot and owns fresh context. The engine's ordinary
   file ownership and build checks apply after the handoff.

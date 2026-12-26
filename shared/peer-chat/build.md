@@ -51,7 +51,7 @@ grow orchestration state. Every input form gets ONE task file, written by the in
    `Source:` line (chat, path, or ticket url). This is the skill's task-input exception
    (§ Artifacts): design, acceptance checks and lane agreement, nothing else.
    For `proposal-vN.md`, verify the approved SHA-256, copy the bytes verbatim and cite the path,
-   SHA-256 and user's approval in the single `Source:` line.
+   SHA-256 and user's approval in the single `Source:` line.@PAGE_APPROVAL@
 3. Open decisions: a reversible implementation choice takes the design's recommendation, else the
    safer default, listed as `defaults taken`. A decision the user's authorization does not cover
    goes to the user before the first send.

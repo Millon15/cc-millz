@@ -69,19 +69,40 @@ DESIGN_HANDOFF = {
     ),
 }
 
-DESIGN_PRESENTATION = (
-    "Inside agterm, open it for the user's comments: "
-    '`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/peer-chat-review-page.py" --proposal "<absolute proposal path>" '
-    '--topic-dir "<topic dir>" --pane <your pane>`.\n'
-    "   The page renders the proposal as plain Markdown with a hover Comment button on every block and a\n"
-    "   comments sidebar, waits until the user sends, saves\n"
-    "   `NN-user-comments-vN.json` in the topic directory and prints its path. Exit 3 means the page closed\n"
-    "   unsent: ask whether to reopen it. Every comment is material input (§ Amend or hand off): send it to\n"
-    "   the peer and write the next revision. Open the page only through this script, so every topic gets\n"
-    "   the same layout; a script missing from the plugin means the plugin needs an update. Outside agterm,\n"
-    "   share the proposal path.\n"
-    "   "
-)
+DESIGN_PRESENTATION = """Inside agterm, open it for the user's comments with the bundled webrev adapter.
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/peer-chat-review-page.py" --proposal "<absolute proposal path>" --topic-dir "<topic dir>" --pane <your pane> --sha256 <agreed digest> [--cards <file>]`.
+   In Codex resolve the plugin root two directories above this skill. Run in the foreground in
+   Codex without a shared server and as a background Bash task in Claude Code. Outside agterm
+   share the proposal path and wait for explicit chat approval.
+
+   For every open choice, include one question in a private JSON array in the topic directory.
+   Omit `--cards` only if there are no choices. A sample card follows.
+   `[{"kind":"question","text":"Storage?","lines":"12-14","options":[{"label":"Local","recommended":true},{"label":"Remote"}]}]`.
+   Use proposal line numbers or null. Copy labels verbatim and match the proposal's recommendation.
+   Never preselect options or include picture links. The adapter adds the decision card itself.
+
+   Keep the run record path printed on stderr. If interrupted, run the same script with only
+   `--wait "<run record>"`. Never open a second page on a missing ID. Exit 3 means the page closed
+   unsent. Ask whether to reopen. On other errors report the failure and proposal path. A lost
+   review, a preview or a raw answer cannot authorize Build.
+
+   On exit 0 read the JSON summary and `NN-user-comments-vN.json`. Only `clean: true` on the current
+   revision authorizes Build by page. Verify the record covers every choice and matches the
+   proposal, digest and recommendations. The user must select "Implement it as written" and every
+   recommendation with no notes or free text. Never submit the page yourself. If provenance is
+   uncertain, ask in chat. Send all changes to the peer for a fresh revision. Keep deferred
+   questions open and ask what to change if "Revise" has no explanation.
+   """
+
+PAGE_APPROVAL = """
+   A clean proposal review is an explicit request to build. For page approval, verify the latest
+   run record, page ID, reviewed proposal path, digest and both peer receipts. Recheck with
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/peer-chat-review-page.py" --wait "<run record>"` and require
+   exit 0 with `clean: true`. In Codex resolve the plugin root two directories above this skill.
+   Check all choices and recommendations against the proposal. Cite the
+   record and validated comments path in the Source line. A stale, superseded or uncertain answer
+   needs fresh user approval. Never submit an answer for the user."""
+
 
 FREEZE = {
     "peer-chat": (
@@ -171,6 +192,7 @@ def outputs():
             .replace("@FRESH@", FRESH[plugin])
             .replace("@BUILD_STATE_ARGUMENT@", " [--state <path>]" if plugin == "peer-chat" else "")
             .replace("@BUILD_COORDINATOR@", BUILD_COORDINATOR[plugin])
+            .replace("@PAGE_APPROVAL@", PAGE_APPROVAL if plugin == "peer-chat" else "")
             .replace("@FREEZE@", FREEZE[plugin])
             .replace("@GATE@", AGTERM_GATE if plugin == "peer-chat" else "")
         )
@@ -223,6 +245,10 @@ def outputs():
             .replace("@LIFECYCLE@", lifecycle)
             .replace("@DESIGN_TOPIC@", DESIGN_TOPIC[plugin])
             .replace("@ASK_STATE@", "state.json")
+            .replace("@DESIGN_APPROVAL@", "explicit chat approval or a verified clean page" if plugin == "peer-chat"
+                     else "the user's explicit go-word")
+            .replace("@APPROVAL_EVIDENCE@", "the approval turn or the run record and comments path" if plugin == "peer-chat"
+                     else "the actual approval turn")
             .replace("@DESIGN_HANDOFF@", DESIGN_HANDOFF[plugin])
             .replace("@DESIGN_PRESENTATION@", DESIGN_PRESENTATION if plugin == "peer-chat" else "")
         ).split("---\n", 2)[1:]
@@ -243,7 +269,7 @@ def main():
         if args.check:
             if not path.exists() or path.read_text() != body:
                 stale.append(str(path.relative_to(ROOT)))
-        else:
+        elif not path.exists() or path.read_text() != body:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(body)
     if stale:

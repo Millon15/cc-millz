@@ -55,6 +55,13 @@ grow orchestration state. Every input form gets ONE task file, written by the in
    (§ Artifacts): design, acceptance checks and lane agreement, nothing else.
    For `proposal-vN.md`, verify the approved SHA-256, copy the bytes verbatim and cite the path,
    SHA-256 and user's approval in the single `Source:` line.
+   A clean proposal review is an explicit request to build. For page approval, verify the latest
+   run record, page ID, reviewed proposal path, digest and both peer receipts. Recheck with
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/peer-chat-review-page.py" --wait "<run record>"` and require
+   exit 0 with `clean: true`. In Codex resolve the plugin root two directories above this skill.
+   Check all choices and recommendations against the proposal. Cite the
+   record and validated comments path in the Source line. A stale, superseded or uncertain answer
+   needs fresh user approval. Never submit an answer for the user.
 3. Open decisions: a reversible implementation choice takes the design's recommendation, else the
    safer default, listed as `defaults taken`. A decision the user's authorization does not cover
    goes to the user before the first send.

@@ -1,112 +1,250 @@
 #!/usr/bin/env python3
-"""Checks for the commentable proposal page that /peer-chat:design opens in agterm."""
+"""Exercise the bundled webrev renderer and proposal decisions without opening a real overlay."""
 
+import contextlib
+import hashlib
+import importlib.util
+import io
 import json
 import os
-import shutil
+import re
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "plugins/peer-chat/scripts/peer-chat-review-page.py"
-PROPOSAL = "# Plan (v2)\n\n1. **One app.** Uses `node:sqlite`.\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n"
-SUBMITTED = {"document": "proposal-v2 review", "general": "ship it", "comments": [{"idx": 2, "comment": "why?"}]}
+spec = importlib.util.spec_from_file_location("review_page", SCRIPT)
+review = importlib.util.module_from_spec(spec)
+sys.dont_write_bytecode = True
+spec.loader.exec_module(review)
+SOURCE = "# Proposal\n\nUse local or remote storage.\n\n```html\n</script>\n```\n"
+CARD = dict(kind="question", text="Which storage?", lines="3",
+            options=[dict(label="local", recommended=True), dict(label="remote")])
+DECISION = dict(id="A1", lines=None, picks=["Implement it as written"], text="")
+PICK = dict(id="A2", lines="3", picks=["local"], text="")
+NOTE = dict(lines="3", text="Why?")
 
 
 class ReviewPageTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.topic = Path(self.tmp.name) / "topic"
-        self.topic.mkdir()
-        self.bin = Path(self.tmp.name) / "bin"
-        self.bin.mkdir()
-        (self.topic / "07-left-round.msg").write_text("x")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.topic = Path(tmp.name).resolve()
         self.proposal = self.topic / "proposal-v2.md"
-        self.proposal.write_text(PROPOSAL)
+        self.proposal.write_text(SOURCE)
+        self.digest = hashlib.sha256(self.proposal.read_bytes()).hexdigest()
+        self.cards = self.topic / "choices.json"
+        self.cards.write_text(json.dumps([CARD]))
+        self.args = ["--proposal", str(self.proposal), "--topic-dir", str(self.topic),
+                     "--pane", "left", "--sha256", self.digest]
+        self.env = dict(AGTERM_SESSION_ID="S", AGTERM_SOCKET="/tmp/test.sock", CODEX_THREAD_ID="T")
+        self.answer = dict(path=str(self.proposal), notes=[], replies=[DECISION])
+        self.guard = self.mock("on_shared_codex", False)
+        self.ctl = self.mock("agtermctl", subprocess.CompletedProcess([], 0, '{"result":{"pageID":"P"}}', ""))
+        self.wait = self.mock("wait_outcome", None)
+        self.wait.side_effect = lambda *_: ("submitted", json.dumps(self.answer))
 
-    def tearDown(self):
-        self.tmp.cleanup()
+    def mock(self, name, result):
+        p = patch.object(review.webrev, name, return_value=result)
+        self.addCleanup(p.stop)
+        return p.start()
 
-    def run_page(self, *extra, proposal=None, env_extra=None):
-        env = {"PATH": f"{self.bin}:{os.environ['PATH']}", "HOME": self.tmp.name, **(env_extra or {})}
-        args = ["python3", str(SCRIPT), "--proposal", str(proposal or self.proposal),
-                "--topic-dir", str(self.topic), "--pane", "left", *extra]
-        return subprocess.run(args, capture_output=True, text=True, env=env)
+    def invoke(self, *args, code=0):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with patch.dict(os.environ, self.env, clear=True), patch.object(sys, "argv", [str(SCRIPT), *args]), \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            actual = review.main()
+        self.assertEqual(actual, code, stderr.getvalue())
+        if code:
+            self.assertFalse(stdout.getvalue())
+            return stderr.getvalue()
+        return json.loads(stdout.getvalue())
 
-    def fake_agtermctl(self, stdout, code):
-        tool = self.bin / "agtermctl"
-        tool.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$*\" > {self.tmp.name}/argv\ncat <<'EOF'\n{stdout}\nEOF\nexit {code}\n")
-        tool.chmod(tool.stat().st_mode | stat.S_IEXEC)
+    def start(self, *extra, code=0):
+        return self.invoke(*self.args, *extra, code=code)
 
-    def test_page_embeds_the_proposal_raw_and_takes_the_next_number(self):
-        result = self.run_page("--no-open")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        page = Path(json.loads(result.stdout)["page"])
-        self.assertEqual(page.name, "08-left-review-v2.html")
+    def with_choice(self, pick=PICK, code=0):
+        self.answer["replies"] = [DECISION, pick]
+        return self.start("--cards", str(self.cards), code=code)
+
+    def test_preview_embeds_inert_source_and_questions(self):
+        (self.topic / "99-right-data.out").touch()
+        output = self.start("--cards", str(self.cards), "--no-open")
+        page = Path(output["page"])
+        self.assertEqual(page.name, "100-left-review-v2.html")
+        self.assertFalse(output["clean"])
+        self.assertIsNone(output["comments"])
         html = page.read_text()
-        self.assertIn(PROPOSAL, html)
-        self.assertIn("<title>proposal-v2 review</title>", html)
-        self.assertNotIn("__MARKDOWN__", html)
-        self.assertEqual(stat.S_IMODE(page.stat().st_mode), 0o600)
+        self.assertNotIn(SOURCE, html)
+        payload = json.loads(re.search(r'id="doc-data">(.*?)</script>', html)[1])
+        self.assertEqual(payload["source"], SOURCE)
+        self.assertEqual([card["id"] for card in payload["agent_notes"]], ["A1", "A2"])
+        self.assertEqual(payload["pictures"], {})
+        self.ctl.assert_not_called()
+        self.invoke("--wait", output["record"], code=2)
 
-    def test_page_keeps_the_hover_comment_and_sidebar_layout(self):
-        html = SCRIPT.with_suffix(".html").read_text()
-        for marker in ('add.className = "add"', ".block:hover .add", "<h2>Your comments</h2>", 'id="general"',
-                       'id="send"', 'session.overlay.submit', "grid-template-columns: minmax(0, 1fr) 300px"):
-            self.assertIn(marker, html)
-        self.assertNotIn("<textarea placeholder=\"Your comment on this block\"", html)
+    def test_clean_implement_and_private_files(self):
+        output = self.with_choice()
+        self.assertTrue(output["clean"])
+        self.assertEqual(output["decision"], "implement")
+        self.assertEqual(output["sha256"], self.digest)
+        self.assertEqual(output["page_id"], "P")
+        record = json.loads(Path(output["record"]).read_text())
+        for path in [record["raw"], output["record"], output["page"], output["comments"]]:
+            self.assertEqual(stat.S_IMODE(Path(path).stat().st_mode), 0o600)
+        comments = json.loads(Path(output["comments"]).read_text())
+        self.assertEqual(comments["replies"][1], dict(PICK, question=CARD["text"], deferred=False))
+        self.assertEqual(Path(output["comments"]).name, "02-user-comments-v2.json")
+        self.assertIn("--js", self.ctl.call_args.args)
+        self.assertEqual(self.ctl.call_args.args[-3:], ("--target", "S", "--json"))
+        self.wait.assert_called_once_with("P", "S", "")
 
-    @unittest.skipUnless(shutil.which("node"), "node not installed")
-    def test_bold_spans_a_code_span(self):
-        html = SCRIPT.with_suffix(".html").read_text()
-        source = html[html.index("  const esc ="):html.index("  function parse(")]
-        probe = source + "console.log(inline(process.argv[1]));"
-        line = "**Stack: Bun, one compose project `uch` on the VPS.** Then *a `b*c` d*."
-        result = subprocess.run(["node", "-e", probe, line], capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(),
-                         "<strong>Stack: Bun, one compose project <code>uch</code> on the VPS.</strong>"
-                         " Then <em>a <code>b*c</code> d</em>.")
+    def test_only_decision_needed_without_choices(self):
+        self.assertTrue(self.start()["clean"])
+        for decision in [dict(DECISION, picks=["Revise it with my comments"]),
+                         dict(DECISION, picks=[], text="Implement it as written")]:
+            self.answer["replies"] = [decision]
+            result = self.start()
+            self.assertEqual(result["decision"], "revise")
+            self.assertFalse(result["clean"])
 
-    def test_script_end_tag_in_the_proposal_is_refused(self):
-        self.proposal.write_text("bad </SCRIPT> tag\n")
-        result = self.run_page("--no-open")
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("</script", result.stderr)
-        self.assertFalse(any(p.suffix == ".html" for p in self.topic.iterdir()))
+    def test_notes_free_text_and_alternatives_require_revision(self):
+        for alt in [dict(PICK, picks=["remote"]), dict(PICK, text="local", picks=[])]:
+            self.assertFalse(self.with_choice(alt)["clean"])
+        self.answer["notes"] = [NOTE]
+        self.assertFalse(self.with_choice()["clean"])
+        self.cards.write_text(json.dumps([dict(CARD, options=[dict(label="local")])]))
+        self.answer["notes"] = []
+        self.assertFalse(self.with_choice()["clean"])
 
-    def test_a_file_not_named_proposal_vN_is_refused(self):
-        other = self.topic / "notes.md"
-        other.write_text("x")
-        result = self.run_page("--no-open", proposal=other)
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("proposal-vN.md", result.stderr)
+    def test_multiselect_none_is_retained(self):
+        self.cards.write_text(json.dumps([dict(CARD, multi=True)]))
+        result = self.with_choice(dict(PICK, picks=[], none=True))
+        self.assertFalse(result["clean"])
+        self.assertTrue(json.loads(Path(result["comments"]).read_text())["replies"][1]["none"])
 
-    def test_submitted_comments_land_beside_the_page(self):
-        self.fake_agtermctl(json.dumps({"outcome": "submitted", "value": json.dumps(SUBMITTED)}), 0)
-        result = self.run_page(env_extra={"AGTERM_SESSION_ID": "S1", "AGTERM_SOCKET": "/tmp/agterm.sock"})
-        self.assertEqual(result.returncode, 0, result.stderr)
-        reply = json.loads(result.stdout)
-        self.assertEqual(Path(reply["comments"]).name, "09-user-comments-v2.json")
-        self.assertEqual(reply["count"], 2)
-        self.assertEqual(json.loads(Path(reply["comments"]).read_text()), SUBMITTED)
-        argv = (Path(self.tmp.name) / "argv").read_text()
-        for flag in ("--html", "--js", "--block", "--target S1", "--socket /tmp/agterm.sock"):
-            self.assertIn(flag, argv)
+    def test_deferral_needs_a_file_note(self):
+        self.answer["replies"] = [dict(DECISION, deferred=True, text="no choice yet, see the file note", picks=[])]
+        self.start(code=1)
+        self.answer["notes"] = [dict(NOTE, lines=None)]
+        output = self.start()
+        self.assertEqual(output["decision"], "deferred")
+        self.assertFalse(output["clean"])
 
-    def test_a_dismissed_page_exits_3_and_saves_nothing(self):
-        self.fake_agtermctl("", 2)
-        result = self.run_page(env_extra={"AGTERM_SESSION_ID": "S1"})
-        self.assertEqual(result.returncode, 3)
-        self.assertIn("dismissed", result.stderr)
-        self.assertFalse(any(p.suffix == ".json" for p in self.topic.iterdir()))
+    def test_bad_cards_never_open(self):
+        for card in [dict(CARD, kind="remark"), dict(CARD, lines="200"),
+                     dict(CARD, options=[dict(label="absent")]),
+                     dict(CARD, multi=True, options=[dict(label="local", checked=True)]),
+                     dict(CARD, text="[link](file%2Epng)"),
+                     dict(CARD, options=[dict(label="local", description="![picture](a.jpg)")])]:
+            with self.subTest(card=card):
+                self.cards.write_text(json.dumps([card]))
+                self.start("--cards", str(self.cards), code=2)
+        self.ctl.assert_not_called()
 
-    def test_outside_agterm_it_names_the_page_to_share(self):
-        result = self.run_page()
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("not inside agterm", result.stderr)
+    def test_digest_and_name_checked_before_open(self):
+        self.start("--sha256", "f" * 64, code=2)
+        self.start("--proposal", str(self.cards), code=2)
+        self.ctl.assert_not_called()
+
+    def test_changed_proposal_preserves_feedback_without_approval(self):
+        def change(*args):
+            self.proposal.write_text("changed")
+            return "submitted", json.dumps(self.answer)
+        self.wait.side_effect = change
+        self.assertIn("mismatch", self.start(code=2))
+        self.assertTrue(list(self.topic.glob("*-user-comments-*.json")))
+
+    def test_malformed_answers_fail_before_comments(self):
+        for bad in ["{", "{}", "[]", "null", '{"notes":[],"notes":[]}', json.dumps(dict(self.answer, path="another.md")),
+                    json.dumps(dict(self.answer, notes=[dict(NOTE, lines="12")])),
+                    json.dumps(dict(self.answer, replies=[]))]:
+            self.wait.side_effect = None
+            self.wait.return_value = ("submitted", bad)
+            self.start(code=1)
+        self.assertFalse(list(self.topic.glob("*-user-comments-*.json")))
+
+    def test_wrong_or_conflicting_choices_are_refused(self):
+        for change in [dict(id="A1"), dict(lines="1"), dict(picks=["other"]), dict(picks=["local", "remote"]),
+                       dict(picks=[]), dict(text="but edit"), dict(none=True), dict(deferred=1)]:
+            self.with_choice(dict(PICK, **change), code=1)
+        self.assertFalse(list(self.topic.glob("*-user-comments-*.json")))
+
+    def test_dismissal_and_failure_are_distinct(self):
+        self.wait.side_effect = [("dismissed", ""), ("error", "no such page")]
+        self.assertIn("dismissed", self.start(code=3))
+        self.assertIn("no such page", self.start(code=1))
+        self.ctl.return_value = subprocess.CompletedProcess([], 1, "", "occupied")
+        self.assertIn("occupied", self.start(code=1))
+        self.assertFalse(list(self.topic.glob("*-user-comments-*.json")))
+
+    def test_kill_during_open_leaves_a_record_and_cannot_relaunch(self):
+        def interrupt(*args):
+            record = next(self.topic.glob("*-review-*.json"))
+            self.assertIn(str(record), sys.stderr.getvalue())
+            self.assertIsNone(json.loads(record.read_bytes())["page_id"])
+            raise KeyboardInterrupt
+
+        self.ctl.side_effect = interrupt
+        with self.assertRaises(KeyboardInterrupt):
+            self.start()
+        record = next(self.topic.glob("*-review-*.json"))
+        self.assertIn("missing page ID", self.invoke("--wait", str(record), code=2))
+        self.ctl.assert_called_once()
+        self.wait.assert_not_called()
+
+    def test_refusal_marks_the_record_as_closed(self):
+        self.ctl.return_value = subprocess.CompletedProcess([], 1, "", "occupied")
+        self.start(code=1)
+        record = next(self.topic.glob("*-review-*.json"))
+        self.assertIn("no page to resume", self.invoke("--wait", str(record), code=2))
+        self.ctl.assert_called_once()
+        self.wait.assert_not_called()
+
+    def interrupted(self):
+        with patch.object(review.webrev, "wait_outcome", side_effect=KeyboardInterrupt), \
+                self.assertRaises(KeyboardInterrupt):
+            self.start()
+        return next(self.topic.glob("*-review-*.json"))
+
+    def test_interrupted_wait_resumes_same_page(self):
+        record = self.interrupted()
+        self.assertTrue(self.invoke("--wait", str(record))["clean"])
+        self.ctl.assert_called_once()
+        self.wait.assert_called_once_with("P", "S", "")
+
+    def test_raw_result_replays_after_interruption(self):
+        with patch.object(review, "validate", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.start()
+        record = next(self.topic.glob("*-review-*.json"))
+        result = self.invoke("--wait", str(record))
+        self.assertTrue(result["clean"])
+        self.assertEqual(result, self.invoke("--wait", str(record)))
+        self.wait.assert_called_once()
+
+    def test_wrong_page_record_never_waits(self):
+        record = self.interrupted()
+        data = json.loads(record.read_text())
+        for page_id in [None, "another"]:
+            record.write_text(json.dumps(dict(data, page_id=page_id)))
+            self.invoke("--wait", str(record), code=2)
+        self.wait.assert_not_called()
+
+    def test_shared_codex_is_refused_on_both_routes_before_clearing_thread(self):
+        record = self.interrupted()
+        self.guard.side_effect = lambda: os.environ["CODEX_THREAD_ID"] == "T"
+        self.start(code=1)
+        self.invoke("--wait", str(record), code=1)
+        self.ctl.assert_called_once()
+        self.wait.assert_not_called()
+
+    def test_outside_agterm(self):
+        self.env.clear()
+        self.assertIn("not inside agterm", self.start(code=2))
 
 
 if __name__ == "__main__":

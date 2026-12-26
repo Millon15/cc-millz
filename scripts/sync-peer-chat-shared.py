@@ -11,28 +11,70 @@ PACKAGES = {
     "peer_chat_state.py": ("peer-chat", "peer-chat-bg"),
     "session-start-peer.sh": ("peer-chat", "peer-chat-bg"),
 }
+WEBREV_SOURCE = ROOT / "plugins/annotate-document/skills/webrev"
+WEBREV_COPY = ROOT / "plugins/peer-chat/scripts/webrev"
+WEBREV_SKIPPED = {"SKILL.md"}
+
+
+def shared_pairs():
+    for name, plugins in PACKAGES.items():
+        for plugin in plugins:
+            yield ROOT / "shared/peer-chat" / name, ROOT / "plugins" / plugin / "scripts" / name
+
+
+def tree_files(root):
+    return {
+        path.relative_to(root)
+        for path in root.rglob("*")
+        if path.is_file() and "__pycache__" not in path.parts and path.name not in WEBREV_SKIPPED
+    }
+
+
+def webrev_pairs():
+    return [(WEBREV_SOURCE / name, WEBREV_COPY / name) for name in sorted(tree_files(WEBREV_SOURCE))]
+
+
+def webrev_leftovers():
+    """Copies whose source is gone: reported, never deleted here."""
+    return [WEBREV_COPY / name for name in sorted(tree_files(WEBREV_COPY) - tree_files(WEBREV_SOURCE))]
+
+
+def executable(path):
+    return bool(path.stat().st_mode & 0o100)
+
+
+def matches(source, target):
+    return (
+        target.exists()
+        and target.read_bytes() == source.read_bytes()
+        and executable(target) == executable(source)
+    )
+
+
+def copy(source, target):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(source.read_bytes())
+    target.chmod(0o755 if executable(source) else 0o644)
+
+
+def report(label, paths):
+    if paths:
+        print(f"{label}: " + ", ".join(str(path.relative_to(ROOT)) for path in paths), file=sys.stderr)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    stale = []
-    for name, plugins in PACKAGES.items():
-        source = (ROOT / "shared/peer-chat" / name).read_bytes()
-        for plugin in plugins:
-            target = ROOT / "plugins" / plugin / "scripts" / name
-            if target.exists() and target.read_bytes() == source:
-                continue
-            if args.check:
-                stale.append(str(target.relative_to(ROOT)))
-            else:
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(source)
-    if stale:
-        print("stale shared copies: " + ", ".join(stale), file=sys.stderr)
-        return 1
-    return 0
+    outdated = [pair for pair in [*shared_pairs(), *webrev_pairs()] if not matches(*pair)]
+    if not args.check:
+        for source, target in outdated:
+            copy(source, target)
+        outdated = []
+    leftovers = webrev_leftovers()
+    report("stale shared copies", [target for _, target in outdated])
+    report("copies without a source, remove them", leftovers)
+    return 1 if outdated or leftovers else 0
 
 
 if __name__ == "__main__":

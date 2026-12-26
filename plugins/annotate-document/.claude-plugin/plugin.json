@@ -1,0 +1,9 @@
+{
+  "name": "annotate-document",
+  "description": "Review any plan, document, HTML page or draft as a rendered page in an agterm overlay: click a line to leave a note, answer the agent's questions on cards, submit, and the agent gets the notes back with file and line. Ships the webrev recipe of umputun/agterm (MIT) unmodified, pinned by sha256, with a script that pulls newer versions. Requires the agterm terminal 0.38.1+ (macOS) and python3.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Millon15"
+  },
+  "dependencies": []
+}
