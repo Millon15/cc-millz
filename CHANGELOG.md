@@ -1,5 +1,22 @@
 # Changelog
 
+## agterm-lanes v0.4.1 - 2026-12-25
+
+### Fixed
+
+- `agterm-pair.sh disarm` no longer ends in "SessionEnd hook failed: Hook cancelled". SessionEnd hooks share 1.5 s and
+  a plugin's own `timeout` does not raise that, while `disarm` locked every pane record in turn. It now opens only the
+  records that name the ended session.
+- A lock left by a killed hook is taken over after one minute. Before, it stayed forever and cost every later `arm` and
+  `disarm` that met it 5 s.
+
+## statusline v0.2.4 - 2026-12-25
+
+### Fixed
+
+- `install.sh` writes through its own temp file, so sessions starting together no longer fail on
+  `mv: settings.json.statusline.tmp: No such file or directory`.
+
 ## essentials v0.9.0 - 2026-12-25
 
 ### Added

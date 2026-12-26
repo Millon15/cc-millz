@@ -126,11 +126,17 @@ launcher_for() {
 	printf 'cd %s && %s' "$(printf '%q' "$cwd")" "$(shell_line "${resume[@]}")"
 }
 
+# A hook killed at its timeout leaves its lock behind. No holder runs for a minute, so an older lock has no owner.
+release_abandoned() {
+	[ -n "$(find "$1" -maxdepth 0 -mmin +1 2>/dev/null)" ] && rmdir "$1" 2>/dev/null
+}
+
 # mkdir is atomic, so two panes arming one session at once take turns on its record.
 with_record_lock() {
 	local lock=$pairs/$1.lock tries=0
 	shift
 	until mkdir "$lock" 2>/dev/null; do
+		release_abandoned "$lock" && continue
 		tries=$((tries + 1))
 		[ "$tries" -gt 50 ] && return 1
 		sleep 0.1
@@ -167,6 +173,12 @@ drop_session() {
 		"$file" | replace_record "$file"
 }
 
+# Claude Code gives every SessionEnd hook together 1.5 s and ignores a plugin's own timeout there, so disarm opens only
+# the records that name its session.
+records_naming() {
+	grep -lF -- "$1" "$pairs"/*.json 2>/dev/null
+}
+
 arm() {
 	local payload sid harness facts argv_json cwd transcript parts entry
 	payload=$(cat)
@@ -201,8 +213,7 @@ disarm() {
 	reason=$(jq -r '.reason // empty' <<<"$payload" 2>/dev/null)
 	case "$reason" in prompt_input_exit | clear | logout) ;; *) return 0 ;; esac
 	sid=$(session_id_from_stdin <<<"$payload") || return 0
-	for file in "$pairs"/*.json; do
-		[ -f "$file" ] || continue
+	records_naming "$sid" | while IFS= read -r file; do
 		with_record_lock "$(basename "$file" .json)" drop_session "$(basename "$file" .json)" "$AGTERM_PANE_ID" "$sid"
 	done
 }

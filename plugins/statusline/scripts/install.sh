@@ -47,7 +47,7 @@ current=$(jq -r '.statusLine.command // ""' "$settings" 2>/dev/null || printf ''
 	say "statusline: previous config saved to $backup"
 }
 
-tmp="${settings}.statusline.tmp"
+tmp=$(mktemp "${settings}.statusline.XXXXXX")
 jq --arg cmd "$desired" '.statusLine = {"type": "command", "command": $cmd}' "$settings" >"$tmp"
 mv "$tmp" "$settings"
 say "statusline: installed -> $script"

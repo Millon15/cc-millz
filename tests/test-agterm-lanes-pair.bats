@@ -191,6 +191,18 @@ echo_bin() {
 	[ "$(record 'keys | join(",")')" = right ]
 }
 
+@test "disarm skips a lock on another session's record and takes over an abandoned lock on its own" {
+	arm_both
+	echo '{"left":{"paneId":"PX","sessionId":"55555555-5555-5555-5555-555555555555"}}' >"$TMP/state/pairs/S2.json"
+	mkdir "$TMP/state/pairs/S2.lock" "$TMP/state/pairs/S1.lock"
+	touch -t 202001010000 "$TMP/state/pairs/S1.lock"
+	SECONDS=0
+	echo "{\"reason\":\"prompt_input_exit\",\"session_id\":\"$SID_L\"}" | AGTERM_PANE_ID=PL bash "$PAIR" disarm
+	[ "$SECONDS" -lt 3 ]
+	[ "$(record 'keys | join(",")')" = right ]
+	[ ! -d "$TMP/state/pairs/S1.lock" ]
+}
+
 @test "a record re-armed during resurrect is never restarted with the stale launcher" {
 	arm_both
 	reboot
