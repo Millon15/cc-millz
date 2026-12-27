@@ -24,13 +24,13 @@ Run more than two Claude Code sessions at once and the sidebar becomes a wall of
 | hook | `SessionEnd` | 🧹 `agterm-pair.sh disarm` — a deliberate exit (`/exit`, `/clear`, logout) drops the pane from its record |
 | hook | `SessionStart`, `Stop`, `UserPromptSubmit`, `SessionEnd` | 🏁 `agterm-offer.sh` offers to close a finished task and withdraws the offer on new work. Off by default. |
 | script | `on app.launched` | ♻️ `agterm-pair.sh resurrect` — after a reboot, restarts each armed pane that came back as a plain shell |
-| script | `/recall` | 🔎 `agterm-switch.sh` checks the calling Claude process and focuses or resumes a conversation |
+| script | `/recall --switch` | 🔎 `agterm-switch.sh` checks the calling Claude process and focuses or resumes a conversation |
 
 ## 🔎 Resume by description
 
-With `essentials` installed, type `/recall the session about the flaky export check` in a fresh Claude pane.
-**This now switches by default.** Use `/recall --report <description>` for the old report. A plain request to find
-a conversation also gives a report. Ask to find and resume to switch.
+With `essentials` installed, type `/recall --switch the session about the flaky export check` in a fresh Claude pane.
+You can also ask Claude to find and resume a session. Plain `/recall <question>` reads past conversations and answers
+without changing panes. Use `/recall --report <description>` for a list of matching Claude sessions.
 
 - **Already open.** The helper selects the window, session and split side that owns the conversation. The finder
   stays open. If a running Claude has no verified pane, the helper stops.

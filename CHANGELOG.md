@@ -1,5 +1,43 @@
 # Changelog
 
+## essentials v0.11.0 - 2026-12-26
+
+### Changed
+
+- **`/recall <question>` now reads your past sessions and answers.** Finders judge every session in scope, readers go
+  through the whole conversation of each one that fits, and you get an answer of at most 4000 bytes and a file with every
+  finding. Each statement names its findings, such as [F12]. Reopening a session, the default since 0.10.0, is now `/recall --switch <description>`. `--report` is unchanged.
+
+### Added
+
+- `/recall` reads Claude, Codex (compressed and archived files included), OpenCode, Cursor's command-line conversations and
+  excerpts from Antigravity's index. The answer names every history it could not read, or read only in part.
+- `--small` answers from at most 150 KB with one subagent.
+- `recall-read.py show` prints findings by number or topic in pages of 10 KB.
+- `recall-reader`, a subagent with the Read tool only, and `recall-coordinator`, which runs the script between two groups of
+  readers, so one workflow goes all the way to the answer.
+- A script checks each reader before its findings count: the right text, every line of it, a finished result, and the place,
+  quote and speaker of each finding. Other subagents compare every statement of the answer with the original messages. "continue" after a usage limit reads only what is missing.
+
+## peer-chat v0.22.0 and peer-chat-bg v0.8.0 - 2026-12-26
+
+### Added
+
+- `/peer-chat:design` and `/peer-chat-bg:design` can look up earlier sessions once per topic, when that could change a
+  decision. They use `/recall --small` and go on without it when `essentials` is not installed.
+
+## session-learnings v0.4.4 - 2026-12-26
+
+### Changed
+
+- `retro` is described as the audit that reads tool output and ends in a fix list. Questions about past sessions go to
+  `/recall`.
+
+## agterm-lanes v0.6.1 - 2026-12-26
+
+### Changed
+
+- The README names `/recall --switch` as the way to reopen a session.
 ## agent-claims v0.2.0 - 2026-12-26
 
 ### Added

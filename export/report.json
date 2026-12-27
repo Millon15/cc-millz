@@ -10,7 +10,7 @@
     },
     {
       "name": "agterm-lanes",
-      "version": "0.6.0",
+      "version": "0.6.1",
       "included": [],
       "skipped": [],
       "note": "No portable skills; no package emitted. Hooks and registered agents are not exported."
@@ -69,7 +69,7 @@
     },
     {
       "name": "essentials",
-      "version": "0.10.0",
+      "version": "0.11.0",
       "included": [
         {
           "source": "skills/code-style/SKILL.md",
@@ -131,7 +131,7 @@
       "skipped": [
         {
           "source": "commands/recall.md",
-          "reason": "commands/recall.md: installed-plugin registry or cache dependency"
+          "reason": "_plugin/references/recall-sessions.md: installed-plugin registry or cache dependency"
         }
       ]
     },
@@ -207,7 +207,7 @@
     },
     {
       "name": "peer-chat",
-      "version": "0.21.0",
+      "version": "0.22.0",
       "included": [],
       "skipped": [
         {
@@ -227,7 +227,7 @@
     },
     {
       "name": "peer-chat-bg",
-      "version": "0.7.0",
+      "version": "0.8.0",
       "included": [],
       "skipped": [
         {
@@ -348,7 +348,7 @@
     },
     {
       "name": "session-learnings",
-      "version": "0.4.3",
+      "version": "0.4.4",
       "included": [],
       "skipped": [
         {

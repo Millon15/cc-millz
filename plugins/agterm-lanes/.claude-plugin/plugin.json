@@ -1,7 +1,7 @@
 {
   "name": "agterm-lanes",
   "description": "Label agterm panes, switch Claude conversations with /recall, restore Claude and Codex after a reboot, and optionally offer to close a finished task.",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "author": {
     "name": "Millon15"
   }

@@ -32,6 +32,7 @@ hooks:
 test: test-generated test-python test-bats test-ts test-mods
 
 test-generated:
+	python3 scripts/sync-essentials-shared.py --check
 	python3 scripts/sync-peer-chat-shared.py --check
 	python3 scripts/sync-peer-chat-protocol.py --check
 

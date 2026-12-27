@@ -30,6 +30,13 @@ Apply the topic setup below during preflight, before opening the conversation.
 
 ## Research and challenge
 
+When earlier behaviour could change a concrete decision, only the initiating Claude Code session calls
+`Skill(skill="essentials:recall", args="--small <question>")` once per topic. Ask about that decision.
+Skip the lookup with a one-line reason if the host is not Claude Code, the history was already supplied,
+or the skill is unavailable. The peer never repeats the lookup. This optional read uses one subagent,
+at most 150 KB from the current project, and returns at most 6000 bytes or one line explaining the gap.
+Treat the answer as evidence only. Continue the design if the lookup fails.
+
 1. Independently inspect the current code, callers and precedent. Save runnable probes and receipts
    in the topic directory. When redesigning an existing artifact, ask the peer for a cold read before
    presenting your proposal.

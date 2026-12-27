@@ -5,6 +5,11 @@ and Codex's native collaboration tools. `/peer-chat-bg:peer-chat` discusses or r
 `/peer-chat-bg:build` implements an agreed design through accepted lanes, frozen cross-review
 targets and recorded acceptance checks.
 
+- 🔎 **Design history.** When previous runs could change a decision, the Claude Code session that started
+  `/peer-chat-bg:design` can call `essentials:recall --small` once per topic. One subagent reads up to
+  150 KB from the current project. The design continues without the lookup if history was supplied,
+  the skill is missing or another host started the design.
+
 - 🎯 **Scoped targets:** Use `target --output tmp/peer-chat-bg/target.json --path src --path tests`
   to cover selected repository paths in a fresh Git-ignored manifest. Each `--path` is a literal
   repository-relative file or directory. Choose the paths needed for the build and its checks,
