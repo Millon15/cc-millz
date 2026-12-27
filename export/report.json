@@ -2,6 +2,13 @@
   "format": 1,
   "packages": [
     {
+      "name": "agent-claims",
+      "version": "0.1.0",
+      "included": [],
+      "skipped": [],
+      "note": "No portable skills; no package emitted. Hooks and registered agents are not exported."
+    },
+    {
       "name": "agterm-lanes",
       "version": "0.6.0",
       "included": [],

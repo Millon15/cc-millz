@@ -1,5 +1,17 @@
 # Changelog
 
+## agent-claims v0.1.0 - 2026-12-26
+
+### Added
+
+- New plugin with the `agent-claims` script, until now a private script of mine. It refuses an edit to a file another
+  live agterm agent has claimed, reserves files with `hold`, lists agents and their claims, and gives each agent a short
+  agterm card at session start. Its behaviour is unchanged by the move; `--version` is the only addition.
+- `install.sh` copies the script to `~/.local/bin/agent-claims` and checks that the copy runs before it replaces the
+  previous one. A SessionStart hook keeps it current. An older plugin copy never replaces a newer script unless you pass
+  `--force`.
+- The plugin registers no claim hooks. The README shows the five to add.
+
 ## ask-webrev v0.1.0 - 2026-12-26
 
 ### Added

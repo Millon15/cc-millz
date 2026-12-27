@@ -5,6 +5,11 @@
   },
   "plugins": [
     {
+      "name": "agent-claims",
+      "source": "./plugins/agent-claims",
+      "description": "Edit guard for several agents in one checkout: refuses an edit to a file another live agterm agent has claimed, reserves files with hold, and lists agents and their claims. Installs one script; you register the hooks. Requires the agterm terminal (macOS)."
+    },
+    {
       "name": "agterm-lanes",
       "source": "./plugins/agterm-lanes",
       "description": "Self-labelling agterm lanes for Claude Code — each pane names itself from Claude's own session title, takes a role emoji, pane tint and name colour, and re-pins itself so a reboot reattaches the conversation. Requires the agterm terminal (macOS)."

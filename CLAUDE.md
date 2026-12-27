@@ -46,6 +46,7 @@ Millon15 personal Claude Code plugin marketplace — skills, agents, (future) ho
 
 - `.claude-plugin/marketplace.json` — Claude marketplace catalog; also lists `pstack`, a git-subdir mirror of cursor/plugins with no directory here
 - `.agents/plugins/marketplace.json` — Codex marketplace catalog, one entry per plugin that ships a `.codex-plugin/plugin.json`
+- `plugins/agent-claims/` — edit guard, holds and session card for several agents in one checkout (1 script + installer, 1 SessionStart hook that only updates the installed script, macOS + agterm only); it registers no claim hooks, the user's own config does
 - `plugins/agterm-lanes/` — self-labelling agterm panes, reboot recovery, the pane switch behind `/recall` and an optional end-of-task offer (5 hook events, macOS + agterm only)
 - `plugins/annotate-document/` — umputun's `webrev` review page, vendored verbatim (1 skill + upstream sync script, macOS + agterm only); `scripts/sync-peer-chat-shared.py` copies it into `plugins/peer-chat/scripts/webrev/` and `plugins/ask-webrev/scripts/webrev/`
 - `plugins/ask-webrev/` — `AskUserQuestion` calls as a webrev page with context, comments and optional answers (2 hook events, macOS + agterm only, Claude-side only); carries its own webrev copy

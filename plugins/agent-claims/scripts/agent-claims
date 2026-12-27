@@ -1,0 +1,895 @@
+#!/usr/bin/env python3
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shlex
+import sqlite3
+import subprocess
+import sys
+import time
+import unicodedata
+import uuid
+from contextlib import closing, contextmanager
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from enum import Enum, auto
+from pathlib import Path
+
+VERSION = "0.1.0"
+ENV = os.environ
+PROCESS_NAMES = {
+    "claude": "claude", "codex": "codex", "cursor-agent": "cursor",
+    "agent": "cursor", "grok": "cursor", "agy": "agy", "antigravity": "agy",
+}
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS roots (
+    socket TEXT, session TEXT, pane TEXT, thread TEXT, process TEXT, generation TEXT, window TEXT,
+    PRIMARY KEY (socket, session, pane)
+);
+CREATE TABLE IF NOT EXISTS claims (
+    path_key TEXT PRIMARY KEY, checkout TEXT, path TEXT, branch TEXT, socket TEXT, session TEXT, pane TEXT,
+    generation TEXT, kind TEXT, turn TEXT, note TEXT, fingerprint TEXT,
+    UNIQUE (checkout, path)
+);
+CREATE TABLE IF NOT EXISTS turns (
+    ordinal INTEGER PRIMARY KEY, generation TEXT, turn TEXT, UNIQUE (generation, turn)
+);
+"""
+
+
+class Unavailable(Exception):
+    pass
+
+
+class ProcessState(Enum):
+    LIVE = auto()
+    DEPARTED = auto()
+    UNKNOWN = auto()
+
+
+@dataclass(frozen=True)
+class Address:
+    socket: str
+    session: str
+    pane: str
+
+    @property
+    def target(self):
+        return f"{self.session}:{self.pane}"
+
+
+@dataclass(frozen=True)
+class EditPath:
+    checkout: Path
+    path: Path
+    branch: str
+    git_dir: Path
+    ignore_case: bool
+
+    @property
+    def key(self):
+        path = str(self.path)
+        return unicodedata.normalize("NFC", path).casefold() if self.ignore_case else path
+
+
+def state_dir(name):
+    return Path(ENV.get("XDG_STATE_HOME") or Path.home() / ".local/state") / name
+
+
+def store_path():
+    return Path(ENV.get("AGENT_CLAIMS_DIR") or state_dir("agent-claims")) / "claims.sqlite3"
+
+
+def run(args, cwd=None, timeout=0.7, env=None):
+    result = subprocess.run(args, cwd=cwd, timeout=timeout, check=True,
+                            capture_output=True, text=True, stdin=subprocess.DEVNULL, env=env)
+    return result.stdout.rstrip("\n")
+
+
+def ctl(socket, *args):
+    return run([ENV.get("AGTERMCTL", "agtermctl"), *args, "--socket", socket])
+
+
+def snapshot(socket, window=""):
+    window_args = ("--window", window) if window else ()
+    tree = json.loads(ctl(socket, "tree", "--json", *window_args))["result"]["tree"]
+    sessions = [s for w in tree["workspaces"] for s in w["sessions"]]
+    return {
+        (s["id"], pane["paneID"]): (s, pane)
+        for s in sessions for pane in s["surfaces"] if pane.get("paneID")
+    }
+
+
+def address():
+    candidate = Address(*(ENV.get(key, "") for key in
+                          ("AGTERM_SOCKET", "AGTERM_SESSION_ID", "AGTERM_PANE_ID")))
+    return candidate if all(asdict(candidate).values()) else None
+
+
+def local_panes(owner):
+    window = ENV.get("AGTERM_WINDOW_ID", "")
+    target = owner.session, owner.pane
+    if window:
+        try:
+            panes = snapshot(owner.socket, window)
+            if target in panes:
+                return panes, window
+        except ERRORS:
+            pass
+    panes = snapshot(owner.socket)
+    if target in panes:
+        return panes, ""
+    for other in open_windows(owner.socket):
+        if other != window:
+            panes = snapshot(owner.socket, other)
+            if target in panes:
+                return panes, other
+    return {}, ""
+
+
+def open_windows(socket):
+    raw = json.loads(ctl(socket, "window", "list", "--json"))
+    return [w["id"] for w in raw["result"]["windows"] if w.get("open", True)]
+
+
+def session_ctl(owner, window, *args):
+    window_args = ("--window", window) if window else ()
+    return ctl(owner.socket, *args, "--target", owner.session, *window_args)
+
+
+def process_agent(command):
+    words = command.split()
+    if not words:
+        return None
+    name = Path(words[0]).name.lstrip("-").strip("()")
+    if name in ("node", "bun", "deno") and len(words) > 1:
+        name = Path(words[1]).name
+    return PROCESS_NAMES.get(name)
+
+
+def process_birth(value):
+    stamp = datetime.strptime(" ".join(value.split()), "%a %b %d %H:%M:%S %Y")
+    return int(stamp.replace(tzinfo=timezone.utc).timestamp())
+
+
+def ps(*args):
+    return run(["/bin/ps", *args], env={**ENV, "LC_ALL": "C", "TZ": "UTC"})
+
+
+def ancestors():
+    try:
+        rows = ps("-axo", "pid=,ppid=,lstart=,command=")
+    except (OSError, subprocess.SubprocessError):
+        return []
+    by_pid = {}
+    for row in rows.splitlines():
+        parts = row.split(maxsplit=7)
+        if len(parts) == 8:
+            pid, parent, *rest = parts
+            by_pid[pid] = (parent, " ".join(rest[:-1]), process_agent(rest[-1]))
+    result = []
+    parent = str(os.getppid())
+    previous = None
+    while parent in by_pid and parent != "1":
+        pid = parent
+        parent, born, agent = by_pid[pid]
+        if agent and agent != previous:
+            result.append((agent, f"{pid}:{process_birth(born)}"))
+        previous = agent
+    return result
+
+
+def thread_id(payload):
+    return next((payload[k] for k in ("session_id", "conversation_id", "conversationId", "sessionId", "thread_id")
+                 if isinstance(payload.get(k), str) and payload[k]), "")
+
+
+def is_subagent(payload):
+    return (
+        bool(payload.get("agent_id") or payload.get("agentId") or payload.get("subagent_id"))
+        or bool(payload.get("parent_tool_call_id") or payload.get("parent_conversation_id"))
+        or str(payload.get("hook_event_name", payload.get("hookEventName", ""))).lower() == "subagentstop"
+        or bool(payload.get("rootConversationId") and payload["rootConversationId"] != thread_id(payload))
+    )
+
+
+def hook_agent(payload, ancestry):
+    if ENV.get("AGENT_HOOK_AGENT"):
+        return ENV["AGENT_HOOK_AGENT"]
+    if ancestry:
+        return ancestry[0][0]
+    if "cursor_version" in payload or "GROK_HOOK_EVENT" in ENV:
+        return "cursor"
+    if "conversationId" in payload:
+        return "agy"
+    if "turn_id" in payload or "thread_id" in payload or "CODEX_THREAD_ID" in ENV:
+        return "codex"
+    return "claude"
+
+
+@contextmanager
+def transaction(create=True, write=True):
+    path = store_path()
+    if not create and not path.is_file():
+        yield None
+        return
+    os.umask(0o077)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(path, timeout=0.8, isolation_level=None)) as db:
+        db.row_factory = sqlite3.Row
+        db.executescript(SCHEMA)
+        db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+        with db:
+            yield db
+
+
+def root_row(db, owner):
+    return db.execute("SELECT * FROM roots WHERE socket=? AND session=? AND pane=?",
+                      (owner.socket, owner.session, owner.pane)).fetchone()
+
+
+def root_for(db, owner, thread="", process="", start=False, window="", borrow=False,
+             prompt=False, departed=None):
+    key = owner.socket, owner.session, owner.pane
+    root = root_row(db, owner)
+    if root:
+        different_thread = thread and root["thread"] and thread != root["thread"]
+        different_process = process and root["process"] and process != root["process"]
+        replace = (start or departed == root or prompt and not different_process)
+        if different_process and not replace or different_thread and not (replace or borrow):
+            return None
+        if not replace or not (different_thread or different_process):
+            if thread and not root["thread"] or process and not root["process"]:
+                db.execute("UPDATE roots SET thread=?, process=? WHERE socket=? AND session=? AND pane=?",
+                           (root["thread"] or thread, root["process"] or process, *key))
+            if window and window != root["window"]:
+                db.execute("UPDATE roots SET window=? WHERE socket=? AND session=? AND pane=?", (window, *key))
+            return root["generation"]
+        db.execute("DELETE FROM claims WHERE generation=?", (root["generation"],))
+        db.execute("DELETE FROM turns WHERE generation=?", (root["generation"],))
+    generation = uuid.uuid4().hex
+    db.execute("INSERT OR REPLACE INTO roots VALUES (?,?,?,?,?,?,?)", (*key, thread, process, generation, window))
+    return generation
+
+
+def accessible_checkout(parent):
+    try:
+        return Path(run(["git", "rev-parse", "--show-toplevel"], cwd=parent,
+                        env={**ENV, "LC_ALL": "C"})).resolve()
+    except subprocess.CalledProcessError as error:
+        if "not a git repository" not in error.stderr or "dubious ownership" in error.stderr:
+            raise
+        return None
+
+
+def git_branch(checkout):
+    try:
+        return run(["git", "symbolic-ref", "--quiet", "--short", "HEAD"], cwd=checkout)
+    except subprocess.CalledProcessError:
+        return run(["git", "rev-parse", "--short", "HEAD"], cwd=checkout)
+
+
+def ignores_case(checkout):
+    try:
+        return run(["git", "config", "--bool", "core.ignorecase"], cwd=checkout) == "true"
+    except subprocess.CalledProcessError as error:
+        if error.returncode != 1:
+            raise
+        return False
+
+
+def edit_paths(cwd, paths, allow_outside=False):
+    checkouts = {}
+    repos = {}
+    edits = {}
+    for name in paths:
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("empty edit path")
+        path = (cwd / name).resolve()
+        parent = next(p for p in path.parents if p.is_dir())
+        if parent not in checkouts:
+            checkouts[parent] = accessible_checkout(parent)
+        checkout = checkouts[parent]
+        if checkout is None:
+            if allow_outside:
+                continue
+            raise ValueError("path must name a file inside a Git checkout")
+        if checkout not in repos:
+            git_dir = run(["git", "rev-parse", "--absolute-git-dir"], cwd=checkout)
+            repos[checkout] = git_branch(checkout), Path(git_dir), ignores_case(checkout)
+        edit = EditPath(checkout, path, *repos[checkout])
+        edits[edit.key] = edit
+    return list(edits.values())
+
+
+def patch_paths(input_args):
+    patch = input_args.get("command") or input_args.get("patch") or input_args.get("input")
+    if not isinstance(patch, str):
+        return []
+    return re.findall(r"^\*\*\* (?:Add File|Delete File|Update File|Move to): ([^\r\n]+)\r?$",
+                      patch, re.MULTILINE)
+
+
+def tool_paths(payload):
+    call = payload.get("toolCall")
+    if isinstance(call, dict):
+        name, args = call.get("name"), call.get("args")
+    else:
+        name = payload.get("tool_name") or payload.get("toolName")
+        args = payload.get("tool_input") or payload.get("toolInput")
+    if not isinstance(args, dict) or not isinstance(name, str):
+        return []
+    if name == "apply_patch":
+        return patch_paths(args)
+    if name.lower() not in {
+        "edit", "write", "multiedit", "notebookedit", "edit_file", "write_file", "write_to_file",
+        "replace_file_content", "multi_replace_file_content", "str_replace_editor", "str_replace",
+    }:
+        return []
+    path = next((args[k] for k in ("file_path", "filePath", "notebook_path", "Path", "path", "target_file", "TargetFile")
+                 if isinstance(args.get(k), str) and args[k]), None)
+    return [path] if path else []
+
+
+def process_state(process):
+    if not process:
+        return ProcessState.UNKNOWN
+    pid, _, born = process.partition(":")
+    if not pid.isdecimal() or not born.isdecimal():
+        return ProcessState.UNKNOWN
+    try:
+        current = process_birth(ps("-p", pid, "-o", "lstart="))
+    except subprocess.CalledProcessError as error:
+        if error.returncode == 1 and not error.stderr:
+            return ProcessState.DEPARTED
+        return ProcessState.UNKNOWN
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return ProcessState.UNKNOWN
+    return ProcessState.LIVE if current == int(born) else ProcessState.DEPARTED
+
+
+def departed_root(owner, process):
+    if not process:
+        return None
+    with transaction(create=False, write=False) as db:
+        root = root_row(db, owner) if db else None
+    if root and root["process"] != process and process_state(root["process"]) is ProcessState.DEPARTED:
+        return root
+    return None
+
+
+def zmx_session_may_live(socket, session):
+    inventory = json.loads(ctl(socket, "zmx", "list", "--json"))["result"]["zmx"]
+    if not isinstance(inventory, dict) or inventory.get("inventoryComplete") is not True:
+        return True
+    entries = inventory.get("entries")
+    if not isinstance(entries, list):
+        return True
+    return any(not isinstance(entry, dict) or (
+        entry.get("sessionID") == session and entry.get("observation") != "absent"
+    ) for entry in entries)
+
+
+def claim_is_live(claim, owner, panes, window):
+    if claim["socket"] != owner.socket:
+        return True
+    if claim["live_generation"] and claim["live_generation"] != claim["generation"]:
+        return False
+    process = process_state(claim["live_process"])
+    if process is ProcessState.DEPARTED:
+        return False
+    target = claim["session"], claim["pane"]
+    if target in panes:
+        return True
+    try:
+        windows = open_windows(owner.socket)
+        deadline = time.monotonic() + 1.4
+        for other in windows:
+            if other == window:
+                continue
+            if time.monotonic() >= deadline:
+                return True
+            panes.update(snapshot(owner.socket, other))
+            if target in panes:
+                return True
+        return process is ProcessState.LIVE or zmx_session_may_live(owner.socket, claim["session"])
+    except ERRORS:
+        return True
+
+
+def fingerprint(path):
+    try:
+        path = Path(path)
+        if not path.is_file() or path.stat().st_size > 4_000_000:
+            return "missing-or-large"
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return "unavailable"
+
+
+def current_claims(db, edits):
+    query = """
+        SELECT c.*, r.generation AS live_generation, r.process AS live_process, r.window AS live_window
+        FROM claims c LEFT JOIN roots r USING (socket, session, pane)
+        WHERE c.path_key=?
+    """
+    return [db.execute(query, (edit.key,)).fetchone() for edit in edits]
+
+
+def live_conflict(existing, edits, owner, generation, panes, window):
+    return next(((claim, edit) for claim, edit in zip(existing, edits)
+                 if claim and claim["generation"] != generation and claim_is_live(claim, owner, panes, window)), None)
+
+
+def write_claims(db, existing, edits, owner, generation, turn, note, digests):
+    for claim, edit, digest in zip(existing, edits, digests):
+        if claim and claim["generation"] == generation and claim["kind"] == "hold":
+            continue
+        kind = "turn" if turn is not None else "hold"
+        turns = {turn}
+        if kind == "turn" and claim and claim["generation"] == generation:
+            turns.update(json.loads(claim["turn"]))
+        db.execute("INSERT OR REPLACE INTO claims VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                   (edit.key, str(edit.checkout), str(edit.path), edit.branch, owner.socket, owner.session, owner.pane,
+                    generation, kind, json.dumps(sorted(turns)) if kind == "turn" else None, note, digest))
+
+
+def claim_paths(owner, generation, panes, window, edits, turn=None, note=""):
+    audit = turn is None and ENV.get("AGENT_CLAIMS_AUDIT") == "1"
+    digests = [fingerprint(edit.path) if audit else None for edit in edits]
+    for _ in range(3):
+        with transaction(write=False) as db:
+            existing = current_claims(db, edits)
+        checked_panes = dict(panes)
+        conflict = live_conflict(existing, edits, owner, generation, checked_panes, window)
+        with transaction() as db:
+            if current_claims(db, edits) != existing:
+                continue
+            if conflict:
+                panes.update(checked_panes)
+                return conflict
+            root = root_row(db, owner)
+            if not generation or not root or root["generation"] != generation:
+                raise Unavailable("The agterm pane owner changed. Retry the edit from the current pane.")
+            write_claims(db, existing, edits, owner, generation, turn, note, digests)
+            return None
+    raise Unavailable("The agterm claims changed during acquisition. Retry the edit.")
+
+
+def handoff(claim, edit):
+    peer = f'{claim["session"]}:{claim["pane"]}'
+    socket = shlex.quote(claim["socket"])
+    message = shlex.quote(f"Please release the claim on {edit.path.name!r} when safe.")
+    return (f'{str(edit.path)!r} is claimed by session {claim["session"]}, pane {claim["pane"]} '
+            f'on branch {claim["branch"]!r}. Ask for handoff with '
+            f'agtermctl msg send --socket {socket} --to {shlex.quote(peer)} {message}. '
+            'Re-read the file after the owner releases its claim.')
+
+
+def escalate(owner, panes, window, claim, edit):
+    peer = panes.get((claim["session"], claim["pane"])) if claim["socket"] == owner.socket else None
+    blocked = peer and peer[0].get("status") == "blocked" and peer[0].get("statusPane") == peer[1]["kind"]
+    operation = any((edit.git_dir / p).exists() for p in ("MERGE_HEAD", "rebase-merge", "rebase-apply"))
+    if not blocked and not operation:
+        return
+    session_ctl(owner, window, "session", "status", "blocked", "--pane-id", owner.pane)
+    session_ctl(owner, window, "notify", f"Resolve the existing claim on {edit.path.name!r}.",
+                "--title", "Edit claim needs input")
+
+
+def release_claims(db, generation, paths):
+    if not paths:
+        db.execute("DELETE FROM claims WHERE generation=?", (generation,))
+        return
+    db.executemany("DELETE FROM claims WHERE generation=? AND path_key=?",
+                   ((generation, edit.key) for edit in paths))
+
+
+def peer_for(owner, panes):
+    directory = Path(ENV.get("AGTERM_LANES_STATE") or state_dir("agterm-lanes")) / "pairs"
+    if not re.fullmatch(r"[\w-]+", owner.session):
+        return None
+    try:
+        pairs = json.loads((directory / f"{owner.session}.json").read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(pairs, dict):
+        return None
+    for side, record in pairs.items():
+        if side not in ("left", "right") or not isinstance(record, dict):
+            continue
+        token = record.get("paneId")
+        harness = record.get("harness")
+        if (isinstance(token, str) and token != owner.pane and record.get("armedAt")
+                and harness in ("claude", "codex", "cursor", "agy") and (owner.session, token) in panes):
+            return token, harness
+    return None
+
+
+def startup_card(owner, panes):
+    _, pane = panes[(owner.session, owner.pane)]
+    peer = peer_for(owner, panes) if pane["kind"] in ("left", "right") else None
+    paired = f"{owner.session}:{peer[0]} ({peer[1]})" if peer else "none armed"
+    socket = shlex.quote(owner.socket)
+    claims = shlex.quote(str(Path(__file__).resolve()))
+    return "\n".join((
+        "agterm session",
+        f"Session: {owner.session}",
+        f"Pane: {owner.pane} ({pane['kind']})",
+        f"Socket: {socket}",
+        f"Paired peer: {paired}",
+        "Load the agterm skill before using agtermctl.",
+        f"List live sessions: agtermctl tree --json --socket {socket}",
+        f"Read a pane: agtermctl session text --target SESSION --pane-id PANE --socket {socket}",
+        f"Read your mailbox: agtermctl msg read --socket {socket}",
+        f"Read a detached daemon: agtermctl zmx screen NAME --socket {socket}",
+        f"List recent sessions: agtermctl recent list --socket {socket}",
+        "Use a separate worktree for independent edits.",
+        f"In a shared checkout, claim shell writes with {claims} hold PATH.",
+        f"List agents and their claims: {claims} ls --agents",
+        "Keep an explicit hold across turns. After handoff, re-read the file before editing.",
+    ))
+
+
+def set_context(owner, panes, window, cwd):
+    if panes[(owner.session, owner.pane)][1]["kind"] != "left" or not cwd:
+        return
+    try:
+        checkout = Path(run(["git", "rev-parse", "--show-toplevel"], cwd=cwd))
+        branch = git_branch(checkout)
+        session_ctl(owner, window, "session", "context", f"{checkout.name}@{branch}")
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def hook_context(agent, event, message):
+    if agent == "agy":
+        return {"injectSteps": [{"systemMessage": {"systemMessage": message}}]}
+    if agent == "cursor":
+        return {"additional_context": message}
+    return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": message}}
+
+
+def hook_decision(agent, message):
+    if agent == "agy":
+        return {"decision": "deny", "reason": message}
+    if agent == "cursor":
+        return {"permission": "deny", "user_message": message, "agent_message": message}
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                   "permissionDecisionReason": message}}
+
+
+def neutral(agent, event):
+    if agent != "agy":
+        return None
+    return {
+        "preToolUse": {"decision": "allow"}, "stop": {"decision": "stop"},
+        "postToolUse": {}, "preModelInvocation": {},
+    }.get(event)
+
+
+def register_turn(db, generation, turn):
+    if generation and turn:
+        db.execute("INSERT OR IGNORE INTO turns (generation, turn) VALUES (?,?)", (generation, turn))
+
+
+def claim_turn(db, owner, generation, thread, turn):
+    parent = None
+    if generation and root_row(db, owner)["thread"] != thread:
+        last = db.execute("SELECT turn FROM turns WHERE generation=? ORDER BY ordinal DESC LIMIT 1",
+                          (generation,)).fetchone()
+        parent = last["turn"] if last else ""
+    else:
+        register_turn(db, generation, turn)
+    return json.dumps([thread, turn, parent])
+
+
+def finished_turns(db, generation, turn):
+    ordinal = db.execute("SELECT ordinal FROM turns WHERE generation=? AND turn=?",
+                         (generation, turn)).fetchone()
+    if not ordinal:
+        return {turn}
+    scope = generation, ordinal["ordinal"]
+    rows = db.execute("SELECT turn FROM turns WHERE generation=? AND ordinal<=?", scope)
+    finished = {row["turn"] for row in rows}
+    db.execute("DELETE FROM turns WHERE generation=? AND ordinal<=?", scope)
+    return finished | {""}
+
+
+def turn_finished(tag, thread, finished, is_root):
+    tag_thread, tag_turn, parent = json.loads(tag)
+    return (tag_thread == thread and tag_turn in finished or is_root and parent in finished)
+
+
+def stop_claims(db, generation, thread, turn, is_root):
+    finished = finished_turns(db, generation, turn) if is_root else {turn}
+    rows = db.execute("SELECT path_key,turn FROM claims WHERE generation=? AND kind='turn'",
+                      (generation,)).fetchall()
+    for claim in rows:
+        turns = json.loads(claim["turn"])
+        remaining = [tag for tag in turns if not turn_finished(tag, thread, finished, is_root)]
+        if remaining == turns:
+            continue
+        key = (claim["path_key"],)
+        if remaining:
+            db.execute("UPDATE claims SET turn=? WHERE path_key=?", (json.dumps(remaining), *key))
+        else:
+            db.execute("DELETE FROM claims WHERE path_key=?", key)
+
+
+def audit_claims(generation):
+    with transaction(write=False) as db:
+        rows = db.execute("SELECT * FROM claims WHERE generation=? AND fingerprint IS NOT NULL",
+                          (generation,)).fetchall()
+    changed = [(claim, digest) for claim in rows
+               if (digest := fingerprint(claim["path"])) != claim["fingerprint"]]
+    if not changed:
+        return []
+    report = []
+    with transaction() as db:
+        for claim, digest in changed:
+            result = db.execute("UPDATE claims SET fingerprint=? WHERE path_key=? AND generation=? AND fingerprint=?",
+                                (digest, claim["path_key"], generation, claim["fingerprint"]))
+            if result.rowcount:
+                report.append(claim["path"])
+    return report
+
+
+def mailbox_nudge(owner, pane):
+    if not pane.get("pendingMessages"):
+        return None
+    mail = json.loads(ctl(owner.socket, "msg", "read", "--json", "--as", owner.target))
+    if not mail.get("result", {}).get("messages"):
+        return None
+    return (f"Your agterm pane has unread mail. Run agtermctl msg read --socket "
+            f"{shlex.quote(owner.socket)} to check for a claim handoff and decide whether to release or keep it.")
+
+
+def owns_claims(db, generation):
+    return db.execute("SELECT 1 FROM claims WHERE generation=? LIMIT 1", (generation,)).fetchone()
+
+
+def mailbox_event(agent):
+    return "preModelInvocation" if agent == "agy" else "postToolUse"
+
+
+def store_busy(error):
+    return (getattr(error, "sqlite_errorname", "") in ("SQLITE_BUSY", "SQLITE_LOCKED")
+            or str(error) in ("database is locked", "database table is locked"))
+
+
+def claim_edit(payload, agent, owner, panes, window, process, paths, thread, turn):
+    edits = edit_paths(Path(payload.get("cwd") or os.getcwd()), paths, allow_outside=True)
+    if not edits:
+        return None
+    try:
+        departed = departed_root(owner, process)
+        with transaction() as db:
+            generation = root_for(db, owner, thread, process, window=window, borrow=True, departed=departed)
+            owned_turn = claim_turn(db, owner, generation, thread, turn)
+        conflict = claim_paths(owner, generation, panes, window, edits, owned_turn)
+    except Unavailable as error:
+        return hook_decision(agent, str(error))
+    except sqlite3.OperationalError as error:
+        if store_busy(error):
+            return hook_decision(agent, "The agterm claim store is busy. Retry the edit after it unlocks.")
+        raise
+    if conflict:
+        try:
+            escalate(owner, panes, window, *conflict)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return hook_decision(agent, handoff(*conflict))
+    return None
+
+
+def begin_turn(owner, window, thread, process, turn):
+    departed = departed_root(owner, process)
+    with transaction() as db:
+        generation = root_for(db, owner, thread, process, window=window, prompt=True, departed=departed)
+        register_turn(db, generation, turn)
+
+
+def claim_hook(event, payload, agent, owner, panes, window, process, paths):
+    thread = payload.get("rootConversationId") or payload.get("parent_conversation_id") or thread_id(payload)
+    turn = str(payload.get("turn_id") or payload.get("generation_id") or "")
+    if event == "preToolUse":
+        return claim_edit(payload, agent, owner, panes, window, process, paths, thread, turn)
+    if not thread:
+        return None
+    if event == "beforeSubmitPrompt":
+        if turn:
+            begin_turn(owner, window, thread, process, turn)
+        return None
+    if event == "stop" and (agent != "agy" or payload.get("fullyIdle") is True):
+        with transaction(create=False) as db:
+            generation = root_for(db, owner, thread, process, borrow=True) if db else None
+            is_root = generation and root_row(db, owner)["thread"] == thread
+            if generation:
+                stop_claims(db, generation, thread, turn, is_root)
+        changed = audit_claims(generation) if is_root and ENV.get("AGENT_CLAIMS_AUDIT") == "1" else []
+        if changed:
+            names = ", ".join(repr(Path(path).name) for path in changed[:8])
+            session_ctl(owner, window, "notify", f"{len(changed)} held paths changed. Changes are unattributed. {names}",
+                        "--title", "Claim audit")
+    pane = panes[(owner.session, owner.pane)][1]
+    if event == mailbox_event(agent) and pane.get("pendingMessages"):
+        with transaction(create=False) as db:
+            generation = root_for(db, owner, thread, process) if db else None
+            held = generation and owns_claims(db, generation)
+        if held:
+            message = mailbox_nudge(owner, pane)
+            if message:
+                return hook_context(agent, "PreInvocation" if agent == "agy" else "PostToolUse", message)
+    return None
+
+
+def configured_hook(event, payload, agent, ancestry, paths):
+    owner = address()
+    if not owner or len(ancestry) > 1:
+        return None
+    if event in ("sessionStart", "beforeSubmitPrompt", "stop") and is_subagent(payload):
+        return None
+    if event == "preToolUse" and not paths:
+        return None
+    if event in ("postToolUse", "preModelInvocation") and event != mailbox_event(agent):
+        return None
+    if event in ("stop", mailbox_event(agent)) and not store_path().is_file():
+        return None
+    panes, window = local_panes(owner)
+    if (owner.session, owner.pane) not in panes:
+        return None
+    process = ancestry[0][1] if ancestry else ""
+    if event == "sessionStart":
+        thread = thread_id(payload)
+        if thread:
+            try:
+                with transaction() as db:
+                    root_for(db, owner, thread, process, start=True, window=window)
+            except (OSError, sqlite3.Error):
+                pass
+        set_context(owner, panes, window, payload.get("cwd") or os.getcwd())
+        return hook_context(agent, "SessionStart", startup_card(owner, panes))
+    return claim_hook(event, payload, agent, owner, panes, window, process, paths)
+
+
+ERRORS = (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError, sqlite3.Error, RuntimeError,
+          StopIteration, Unavailable)
+
+
+def hook(event):
+    if sys.stdin.isatty():
+        return
+    try:
+        payload = json.load(sys.stdin)
+    except ValueError:
+        return
+    if not isinstance(payload, dict):
+        return
+    if event == "beforeSubmitPrompt" and not (payload.get("turn_id") or payload.get("generation_id")):
+        return
+    paths = tool_paths(payload) if event == "preToolUse" else []
+    needs_identity = event != "preToolUse" or paths
+    ancestry = ancestors() if needs_identity and address() else []
+    agent = hook_agent(payload, ancestry)
+    try:
+        output = configured_hook(event, payload, agent, ancestry, paths)
+    except ERRORS:
+        output = None
+    output = output if output is not None else neutral(agent, event)
+    if output is not None:
+        print(json.dumps(output))
+
+
+def listed_claims():
+    with transaction(create=False, write=False) as db:
+        rows = db.execute("SELECT * FROM claims ORDER BY checkout, path").fetchall() if db else []
+        claims = [{k: row[k] for k in ("checkout", "path", "branch", "session", "pane", "kind", "note")}
+                  for row in rows]
+    return claims
+
+
+def display_claims(as_json, show_agents):
+    claims = listed_claims()
+    if show_agents:
+        return display_agents(as_json, claims)
+    if as_json:
+        print(json.dumps(claims))
+        return
+    for claim in claims:
+        print(f'{claim["kind"]} {claim["path"]!r} {claim["session"]}:{claim["pane"]} {claim["branch"]!r}')
+
+
+def agent_row(session, pane, claims):
+    role = pane["kind"]
+    foreground = session.get({"left": "foreground", "right": "splitForeground"}.get(role, ""), [])
+    harness = process_agent(foreground[0]) if foreground else None
+    held = [claim for claim in claims if (claim["session"], claim["pane"]) ==
+            (session["id"], pane["paneID"])]
+    if not harness and not held:
+        return None
+    status = session.get("status") if session.get("statusPane") == role else None
+    return {"session": session["id"], "pane": pane["paneID"], "agent": harness, "status": status or "idle",
+            "context": session.get("context"), "claims": held}
+
+
+def display_agents(as_json, claims):
+    socket = ENV.get("AGTERM_SOCKET")
+    if not socket:
+        raise Unavailable("agent-claims ls --agents requires AGTERM_SOCKET")
+    panes = {}
+    for window in open_windows(socket):
+        panes.update(snapshot(socket, window))
+    agents = [row for session, pane in panes.values() if (row := agent_row(session, pane, claims))]
+    if as_json:
+        print(json.dumps(agents))
+        return
+    for agent in agents:
+        paths = " ".join(repr(claim["path"]) for claim in agent["claims"])
+        print(f'{agent["session"]}:{agent["pane"]} {agent["agent"] or "agent"} {agent["status"]} '
+              f'{agent["context"] or ""} {paths}'.rstrip())
+
+
+def claim_cli(args):
+    if args.command == "ls":
+        display_claims(args.json, args.agents)
+        return 0
+    owner = address()
+    if not owner:
+        raise Unavailable("agent-claims requires an agterm session and pane token")
+    panes, window = local_panes(owner)
+    if (owner.session, owner.pane) not in panes:
+        raise Unavailable("agterm did not validate this pane")
+    ancestry = ancestors()
+    if len(ancestry) > 1:
+        raise Unavailable("agent-claims requires the pane's root agent")
+    edits = edit_paths(Path.cwd(), args.paths)
+    with transaction() as db:
+        generation = root_for(db, owner, process=ancestry[0][1] if ancestry else "", window=window)
+        if not generation:
+            raise Unavailable("the current process does not own this pane's claims")
+        if args.command == "release":
+            release_claims(db, generation, edits)
+            return 0
+    conflict = claim_paths(owner, generation, panes, window, edits, note=args.note)
+    if conflict:
+        print(handoff(*conflict), file=sys.stderr)
+        return 1
+    return 0
+
+
+def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--hook":
+        hook(sys.argv[2])
+        return 0
+    parser = argparse.ArgumentParser(prog="agent-claims")
+    parser.add_argument("--version", action="version", version=f"agent-claims {VERSION}")
+    commands = parser.add_subparsers(dest="command", required=True)
+    hold = commands.add_parser("hold")
+    hold.add_argument("paths", nargs="+")
+    hold.add_argument("--note", default="")
+    release = commands.add_parser("release")
+    release.add_argument("paths", nargs="*")
+    release.add_argument("--all", action="store_true")
+    listing = commands.add_parser("ls")
+    listing.add_argument("--json", action="store_true")
+    listing.add_argument("--agents", action="store_true")
+    args = parser.parse_args()
+    if args.command == "release" and args.all == bool(args.paths):
+        parser.error("release requires paths or --all")
+    try:
+        return claim_cli(args)
+    except (ValueError, subprocess.CalledProcessError, StopIteration):
+        print("agent-claims: provide file paths within a Git checkout", file=sys.stderr)
+        return 2
+    except ERRORS as error:
+        detail = str(error) if isinstance(error, Unavailable) else type(error).__name__
+        print(f"agent-claims: {detail}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

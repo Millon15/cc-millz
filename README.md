@@ -22,6 +22,7 @@ Provenance: several of these plugins were generalized out of a private codebase 
 
 | Plugin | Description |
 |--------|-------------|
+| [🚧 agent-claims](plugins/agent-claims/README.md) | Keeps agents in one checkout from overwriting each other: an edit to a file another live agterm agent has claimed is refused, `hold` reserves files, `ls --agents` lists who holds what. Installs one script; you register the hooks |
 | [🪧 agterm-lanes](plugins/agterm-lanes/README.md) | Self-labelling panes, reboot recovery, switching a pane to the session `/recall` found, and an opt-in prompt to close a finished task |
 | [📝 annotate-document](plugins/annotate-document/README.md) | Review any plan, document, HTML page or draft as a rendered page over your agterm session: click a line to leave a note, answer the agent's questions on cards, submit. umputun's annotate-document recipe, vendored unmodified and pinned by sha256 |
 | [❓ ask-webrev](plugins/ask-webrev/README.md) | Claude Code questions open as a page over your agterm session instead of the built-in dialog: context for each question that you can comment on, the options as cards, and any question can stay unanswered. Built on umputun's webrev page |
@@ -87,7 +88,7 @@ Every plugin's portable skills, re-shaped as a self-contained [apm](https://gith
 - **Skill names**: `<plugin>-<skill>` (`merge-kit-resolve`, `essentials-code-style`), or the bare name when it equals the plugin (`idea-config`, `video-reader`).
 - **Scripts travel inside the skill**: copied under `_plugin/`; the exported SKILL.md sets `SKILL_DIR` and calls `${SKILL_DIR}/_plugin/scripts/…`; script bytes and executable bits are kept as they are.
 - **Commands**: a slash command becomes a Codex entry-point skill of the same name, body embedded.
-- **Skipped, with a reason each**: anything that needs Claude's installed-plugin registry, `${CLAUDE_PLUGIN_ROOT}` at runtime, a registered agent, or this repo's layout. `export/report.json` lists every included and skipped item per plugin; ten plugins export nothing yet (agterm-lanes, ask-webrev, codex-delegation, peer-chat, peer-chat-bg, plan, ralphex-revmux, statusline, toolsmith, voice-call) and get no `export/` directory, only report rows.
+- **Skipped, with a reason each**: anything that needs Claude's installed-plugin registry, `${CLAUDE_PLUGIN_ROOT}` at runtime, a registered agent, or this repo's layout. `export/report.json` lists every included and skipped item per plugin; eleven plugins export nothing yet (agent-claims, agterm-lanes, ask-webrev, codex-delegation, peer-chat, peer-chat-bg, plan, ralphex-revmux, statusline, toolsmith, voice-call) and get no `export/` directory, only report rows.
 - **Stale output**: the script moves removed files to the Trash (`trash` CLI), never `rm`.
 - **Tests**: `tests/apm-export.test.ts`, run by `make test-ts`.
 

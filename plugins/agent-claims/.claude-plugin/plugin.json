@@ -1,0 +1,8 @@
+{
+  "name": "agent-claims",
+  "description": "Refuse an edit to a file another live agent in agterm has claimed, reserve files with hold, list agents and their claims, and give each agent a short agterm card at session start. Installs one script; you register the hooks.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Millon15"
+  }
+}
