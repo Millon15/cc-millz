@@ -1,13 +1,14 @@
 ---
 name: webrev
 description: Review a plan, document, HTML page or draft (PR body, comment, commit message) in an agterm overlay, with notes on any line and answer cards for the agent's questions. Use on "webrev", "review this plan", "let me annotate this", "review this draft before posting". Not for diffs.
-allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/skills/webrev/scripts/webrev.py review:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/webrev/scripts/webrev.py wait:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/webrev/scripts/webrev.py result:*)
+allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/webrev.py review:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/webrev/scripts/webrev.py wait:*), Bash(${CLAUDE_PLUGIN_ROOT}/skills/webrev/scripts/webrev.py result:*)
 ---
 
 # webrev
 
-Requires agterm (`AGTERM_SESSION_ID` set). The script is `scripts/webrev.py` beside this file: use its absolute path
-where a harness leaves the variable in the commands below unfilled.
+Requires agterm (`AGTERM_SESSION_ID` set). Use the plugin launcher for review and the skill's bundled script
+for wait and result. A harness without that variable resolves
+the plugin root as the directory two levels above this file.
 
 ## Launch
 
@@ -21,7 +22,7 @@ instead, the page stays open: pick it up again with `wait` (see below).
 
 ```bash
 mktemp -d /tmp/webrev-XXXXXX
-"${CLAUDE_PLUGIN_ROOT}/skills/webrev/scripts/webrev.py" review <file> --output <that dir>/result
+"${CLAUDE_PLUGIN_ROOT}/scripts/webrev.py" review <file> --output <that dir>/result
 ```
 
 Never point `--output` at a file that already exists, least of all the file under review: the script overwrites it.
@@ -90,6 +91,29 @@ soon as the page is open, and a separate process waits for the user and queues a
   "Submitted" is exit 0 above, with the answer in the backup file it names; "dismissed" is exit 2. When it says the
   wait failed, run the commands it gives. Ignore a message about a page whose answer you have already handled.
 
+## Figures
+
+In Markdown you write for webrev, place each figure beside the claim it explains. Put an italic paragraph
+such as *Fig 1: request latency* just above the fence. Reserve ASCII art for the terminal. Preserve existing files.
+
+- Use a `mermaid` fence for diagrams. Choose flowchart for decisions, dependencies and system maps,
+  stateDiagram-v2 for lifecycles, sequenceDiagram for exchanges and erDiagram for data relationships.
+  Limit a diagram to 12 nodes. For an impact map, mark up to seven nodes with ① through ⑦ and follow the
+  fence with a matching Markdown list of details. Stack before and after diagrams with separate captions.
+- Use a `chart` fence for measurements, timings and shares. Supply JSON with a title, unit, form
+  (`bars`, `columns`, `line` or `share`) and up to 200 ordered label and number pairs, one per line.
+  Use finite numbers. Shares need nonnegative values and a positive total.
+
+```chart
+{"form":"bars","title":"Request latency","unit":"ms","rows":[
+  ["Before",84],
+  ["After",32]
+]}
+```
+
+Pin a question about the whole figure to its opening fence. A note on an interior line opens Source.
+Use a full Markdown review for figures. `--fit`, HTML preview and `WEBREV_GRAPHICS=off` use the original page.
+
 ## Annotation format
 
 ```
@@ -112,7 +136,7 @@ reports itself. Paths are relative to the cwd the script ran in, absolute outsid
 is shown as source text.
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/skills/webrev/scripts/webrev.py" review page.html --render --output <that dir>/result [--notes NOTES]
+"${CLAUDE_PLUGIN_ROOT}/scripts/webrev.py" review page.html --render --output <that dir>/result [--notes NOTES]
 ```
 
 Launch, backup, exit codes, `--pane`, `--size`, `--title` and `--notes` work as in any review; `--fit` is refused.

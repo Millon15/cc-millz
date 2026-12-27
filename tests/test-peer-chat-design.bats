@@ -40,6 +40,7 @@ setup() {
 }
 
 @test "design: only the pane skill opens the commentable review page" {
+    grep -qF '"form":"bars"' "$PANE/design/SKILL.md"
     grep -qF 'Inside agterm, open it for the user' "$PANE/design/SKILL.md"
     grep -qF 'scripts/peer-chat-review-page.py" --proposal' "$PANE/design/SKILL.md"
     grep -qF 'NN-user-comments-vN.json' "$PANE/design/SKILL.md"

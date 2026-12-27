@@ -1,0 +1,12 @@
+await settled();
+row(5).click(); type('note on the caption');
+row(7).querySelector('[data-act="expand"]').click();
+const r = {pair: $$('#fig-full .fig-pane .fig-name').map((n) => n.textContent)};
+key('Escape');
+const map = $('.fig-map');
+map.querySelector('li [data-ls]').click(); type('note on a detail');
+map.querySelector('[data-act="expand"]').click();
+r.details = $$('#fig-full .fig-details li').length; r.notesInDetails = $$('#fig-full .fig-details .note').length;
+key('Escape');
+r.notes = $$('[data-note]').length;
+return JSON.stringify(r);

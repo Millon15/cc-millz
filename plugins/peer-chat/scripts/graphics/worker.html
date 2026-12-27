@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:">
+<body>
+<script>/*__MERMAID__*/</script>
+<script>
+const secure = ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'maxEdges', 'suppressErrorRendering', 'htmlLabels',
+  'themeCSS', 'fontFamily', 'altFontFamily', 'dompurifyConfig'];
+const configure = (themeVariables) => mermaid.initialize({
+  startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, secure, maxTextSize: 20000,
+  htmlLabels: false, flowchart: {htmlLabels: false}, theme: 'base', themeVariables, fontFamily: themeVariables.fontFamily,
+});
+// mermaid emits width="100%", which leaves an <img> without a size of its own
+const sized = (markup) => {
+  const host = document.createElement('div');
+  host.innerHTML = markup;
+  const svg = host.querySelector('svg');
+  const {width, height} = svg.viewBox.baseVal;
+  svg.setAttribute('width', width);
+  svg.setAttribute('height', height);
+  svg.style.maxWidth = '';
+  return {svg: new XMLSerializer().serializeToString(svg), width, height};
+};
+const draw = async ({id, source}) => {
+  try {
+    const {svg} = await mermaid.render('fig-' + id, source);
+    return {id, ...sized(svg)};
+  } catch (error) {
+    return {id, error: String(error && error.message ? error.message : error).slice(0, 500)};
+  }
+};
+addEventListener('message', async (ev) => {
+  if (ev.source !== parent) return;
+  if (ev.data.theme) { configure(ev.data.theme); return; }
+  parent.postMessage(await draw(ev.data), '*');
+});
+parent.postMessage({ready: true}, '*');
+</script>

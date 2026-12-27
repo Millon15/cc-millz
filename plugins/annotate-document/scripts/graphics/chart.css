@@ -1,0 +1,9 @@
+.wc-chart { font: 14px var(--mono, monospace); fill: var(--agterm-foreground, CanvasText); }
+.wc-title { font-size: 17px; font-weight: 600; }
+.wc-label { white-space: pre; }
+.wc-value { paint-order: stroke; stroke: var(--agterm-background, Canvas); stroke-width: 4px; }
+.wc-axis { stroke: var(--agterm-foreground, CanvasText); opacity: .65; }
+.wc-track { fill: var(--agterm-foreground, CanvasText); opacity: .09; }
+.wc-positive { fill: var(--agterm-color-4, #3d7fd9); }
+.wc-negative { fill: var(--agterm-color-1, #c8463c); }
+.wc-trend { fill: none; stroke: var(--agterm-color-4, #3d7fd9); stroke-width: 2.5; }

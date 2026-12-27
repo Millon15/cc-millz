@@ -29,20 +29,31 @@ PY
     mkdir -p scripts plugins/annotate-document/skills shared
     cp "${ROOT}/scripts/sync-peer-chat-shared.py" scripts/
     cp -R "${SOURCE}" plugins/annotate-document/skills/
+    mkdir -p plugins/annotate-document/scripts
+    cp -R "${ROOT}/plugins/annotate-document/scripts/graphics" plugins/annotate-document/scripts/
     cp -R "${ROOT}/shared/peer-chat" shared/
     python3 scripts/sync-peer-chat-shared.py
+    [ ! -e plugins/ask-webrev/scripts/graphics ]
+    local graphics=plugins/peer-chat/scripts/graphics
+    diff -r --exclude=__pycache__ plugins/annotate-document/scripts/graphics "$graphics"
+    echo stale >> "$graphics/chart.js"
+    echo orphan > "$graphics/old.js"
     for plugin in ask-webrev peer-chat; do
         echo stale >> "plugins/${plugin}/scripts/webrev/assets/shared.js"
         echo orphan > "plugins/${plugin}/scripts/webrev/old.js"
     done
     run python3 scripts/sync-peer-chat-shared.py --check
     [ "$status" -eq 1 ]
+    [[ "$output" == *"$graphics/chart.js"* ]]
+    [[ "$output" == *"$graphics/old.js"* ]]
     for plugin in ask-webrev peer-chat; do
         [[ "$output" == *"plugins/${plugin}/scripts/webrev/assets/shared.js"* ]]
         [[ "$output" == *"plugins/${plugin}/scripts/webrev/old.js"* ]]
     done
     run python3 scripts/sync-peer-chat-shared.py
     [ "$status" -eq 1 ]
+    cmp plugins/annotate-document/scripts/graphics/chart.js "$graphics/chart.js"
+    [ -f "$graphics/old.js" ]
     for plugin in ask-webrev peer-chat; do
         cmp "${SOURCE}/assets/shared.js" "plugins/${plugin}/scripts/webrev/assets/shared.js"
         [ -f "plugins/${plugin}/scripts/webrev/old.js" ]

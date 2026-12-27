@@ -87,6 +87,16 @@ class ReviewPageTests(unittest.TestCase):
         self.ctl.assert_not_called()
         self.invoke("--wait", output["record"], code=2)
 
+    def test_chart_proposal_keeps_source_and_loads_only_chart_assets(self):
+        source = '# Proposal\n\n```chart\n{"form":"bars","title":"Size","unit":"KB","rows":[["A",3]]}\n```\n'
+        self.proposal.write_text(source)
+        self.args[-1] = hashlib.sha256(self.proposal.read_bytes()).hexdigest()
+        page = Path(self.start("--no-open")["page"]).read_text()
+        self.assertIn("const renderChart", page)
+        self.assertNotIn('id="fig-worker"', page)
+        payload = json.loads(re.search(r'id="doc-data">(.*?)</script>', page)[1])
+        self.assertEqual(payload["source"], source)
+
     def test_clean_implement_and_private_files(self):
         output = self.with_choice()
         self.assertTrue(output["clean"])

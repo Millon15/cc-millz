@@ -4,19 +4,21 @@
 
 Review any plan, document, HTML page or draft as a rendered page over your agterm session. Click a line, leave a note, submit, and the agent gets every note with its file and line. The agent can also pin its own questions to lines, with options you click.
 
-The page is the [annotate-document](https://github.com/umputun/agterm/tree/master/cookbook/annotate-document) recipe from umputun's agterm cookbook (MIT), shipped unmodified. This plugin adds versioned installs, checksums and an update script.
+The page is the [annotate-document](https://github.com/umputun/agterm/tree/master/cookbook/annotate-document) recipe from umputun's agterm cookbook (MIT), with its original script and assets pinned by SHA-256. The launcher adds figures to the generated page.
 
 ## Components
 
 | Component | Trigger | Description |
 |-----------|---------|-------------|
 | skill | `/annotate-document:webrev <file>` | 📝 Opens the page, waits for you, then applies the notes and shows what changed |
+| script | `scripts/webrev.py` | 📊 Review Markdown with figures or write an offline page with `render FILE OUT` |
 | script | `skills/webrev/scripts/webrev.py` | 🖥 umputun's script: `review`, `wait`, `result`, `render` |
 | script | `scripts/sync-upstream.sh` | 🔄 For maintainers: copies a newer version and rewrites `UPSTREAM.md` |
 
 ## What you can review
 
 - 📄 **Markdown and text.** Notes attach to paragraphs, list items, table rows and single code lines.
+- 📊 **Figures.** Use `mermaid` fences for diagrams and `chart` fences for JSON data. Note a figure on its opening line or open Source to note individual rows. Mermaid adds about 3.5 MB only to pages with Mermaid diagrams. Use `WEBREV_GRAPHICS=off` for the original page. Short drafts with `--fit` keep the original layout.
 - 🌐 **HTML as it looks.** `--render` shows the page as a static preview, and a click notes the element.
 - ✉️ **A draft before it goes out.** A commit message is committed after a clean review if you had asked for the commit. Anything posted to a forge still needs your word.
 - ❓ **Questions from the agent.** Cards with options, or your own answer.

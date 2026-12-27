@@ -1,0 +1,149 @@
+#doc .fig {
+  margin: 1em 0 0;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--page);
+  overflow: hidden;
+}
+.fig-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.fig-bar .fig-kind {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fig-bar button {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 20px;
+}
+.fig-bar button:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+.fig-view {
+  padding: 12px;
+  min-height: 60px;
+  max-height: 75vh;
+  overflow: auto;
+}
+.fig-view.pannable {
+  cursor: grab;
+}
+.fig-view.panning {
+  cursor: grabbing;
+  user-select: none;
+}
+:is(#doc, #fig-full) .fig-view > .fig-picture {
+  display: block;
+  margin: 0 auto;
+  max-width: none;
+  height: auto;
+  flex: none;
+}
+.fig-wait {
+  color: var(--muted);
+  font-size: 12px;
+}
+.fig-error {
+  color: var(--bad);
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+#doc pre.fig-src {
+  margin-top: 6px;
+}
+#doc pre.fig-src.folded {
+  display: none;
+}
+#doc .fig-map > ol,
+#doc .fig-map > ul {
+  margin-top: 1em;
+}
+
+/* the numbered list sits beside its map only while nothing but the map is on the left: a note, a card or an
+   open source would put two gutter numbers at one height */
+@media (min-width: 1000px) {
+  .fig-map:has(> .fig-main > .fig-src.folded):not(
+      :has(> .fig-main :is(.note, .editor, .agent-note))
+    ) {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    column-gap: 24px;
+    align-items: start;
+  }
+  #doc
+    .fig-map:has(> .fig-main > .fig-src.folded):not(
+      :has(> .fig-main :is(.note, .editor, .agent-note))
+    )
+    > :is(ol, ul) {
+    margin-top: calc(1em + 40px);
+  }
+}
+
+#fig-full {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--page);
+}
+#fig-full .fig-bar {
+  padding: 6px 12px;
+}
+#fig-full .fig-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+#fig-full .fig-pane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+#fig-full .fig-pane + .fig-pane {
+  border-left: 1px solid var(--rule);
+}
+#fig-full .fig-name {
+  padding: 8px 12px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+#fig-full .fig-view {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+}
+#fig-full .fig-details {
+  flex: 0 0 34%;
+  overflow: auto;
+  padding: 12px 20px 12px 0;
+  border-left: 1px solid var(--rule);
+  line-height: 1.4;
+}
+@media (max-width: 800px) {
+  #fig-full .fig-body {
+    flex-direction: column;
+  }
+  #fig-full .fig-pane + .fig-pane {
+    border-left: 0;
+    border-top: 1px solid var(--rule);
+  }
+  #fig-full .fig-details {
+    flex: 0 0 35%;
+    border-left: 0;
+    border-top: 1px solid var(--rule);
+  }
+}

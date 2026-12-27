@@ -17,7 +17,7 @@
     },
     {
       "name": "annotate-document",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "included": [
         {
           "source": "skills/webrev/SKILL.md",
@@ -26,6 +26,16 @@
             "LICENSE.agterm",
             "LICENSE.apm-export",
             "SKILL.md",
+            "_plugin/scripts/graphics/chart.css",
+            "_plugin/scripts/graphics/chart.js",
+            "_plugin/scripts/graphics/figures.css",
+            "_plugin/scripts/graphics/figures.js",
+            "_plugin/scripts/graphics/vendor/mermaid-11.17.2.LICENSE",
+            "_plugin/scripts/graphics/vendor/mermaid-11.17.2.min.js",
+            "_plugin/scripts/graphics/webrev_graphics.py",
+            "_plugin/scripts/graphics/worker.html",
+            "_plugin/scripts/sync-upstream.sh",
+            "_plugin/scripts/webrev.py",
             "assets/highlight-11.11.1.LICENSE",
             "assets/highlight-11.11.1.min.js",
             "assets/markdown-it-14.1.0.LICENSE",
@@ -207,7 +217,7 @@
     },
     {
       "name": "peer-chat",
-      "version": "0.22.0",
+      "version": "0.23.0",
       "included": [],
       "skipped": [
         {

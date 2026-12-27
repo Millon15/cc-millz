@@ -168,6 +168,7 @@ def invocation_keys(frontmatter):
 def outputs():
     template = (ROOT / "shared/peer-chat/build.md").read_text()
     design = (ROOT / "shared/peer-chat/design.md").read_text()
+    background_design = "".join(line for line in design.splitlines(keepends=True) if not line.startswith("@PANE@"))
     for plugin, peer, engine, lifecycle in (
         (
             "peer-chat",
@@ -239,7 +240,8 @@ def outputs():
             + body.lstrip(),
         )
         frontmatter, body = (
-            design.replace("@PLUGIN@", plugin)
+            (design.replace("@PANE@", "") if plugin == "peer-chat" else background_design)
+            .replace("@PLUGIN@", plugin)
             .replace("@PEER@", peer)
             .replace("@ENGINE@", engine)
             .replace("@LIFECYCLE@", lifecycle)

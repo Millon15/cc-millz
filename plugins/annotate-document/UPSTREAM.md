@@ -16,11 +16,16 @@ highlight.js keep their own license files in `skills/webrev/assets/`.
 | skills/webrev/assets/webrev.css | assets/webrev.css | verbatim | a5758a03a70a8b4ec431d595cca57ae5ad18a74c89916bf2198c54ff99d8283d |
 | skills/webrev/LICENSE.agterm | LICENSE (agterm root) | verbatim | 155d97114b2d9b7f66181d0ba258aca57f97b8b957dd1662745bf57218c41ef3 |
 | tests/fixtures/annotate-document/test_webrev.py (repo root) | test_webrev.py | verbatim | 3c54cf2f5d196df6d8d4e86b6ba017481540a30964cb878d66426e970c8d6b65 |
-| skills/webrev/SKILL.md | SKILL.md | adapted: short description, plugin paths, a rule against an existing `--output`, narrower `allowed-tools`, no SessionStart hook paragraph | |
+| scripts/graphics/vendor/mermaid-11.17.2.min.js | mermaid@11.17.2/dist/mermaid.min.js | verbatim | 581ed7d74bd9048d0e3a91363927d72ef22942d7722546b27f7cc29e35390eb8 |
+| scripts/graphics/vendor/mermaid-11.17.2.LICENSE | mermaid@11.17.2/LICENSE | verbatim | ec9fb67dcb25eccc416ed56e1aab819222c805a2a4bfe4cb19e7556bf2ffde80 |
+| skills/webrev/SKILL.md | SKILL.md | adapted: review launcher, figures, plugin paths, output safeguards and narrow tool approvals | |
+
+The graphics adapter loads [Mermaid 11.17.2](https://registry.npmjs.org/mermaid/-/mermaid-11.17.2.tgz) (MIT)
+from the plugin. The agterm sync keeps these two npm pins separate from the files it downloads.
 
 Re-sync from a cc-millz clone:
 
 1. `bash plugins/annotate-document/scripts/sync-upstream.sh`
 2. Fold `upstream/SKILL.md` into `skills/webrev/SKILL.md` and remove `upstream/`.
-3. `python3 scripts/sync-peer-chat-shared.py`, which refreshes the copy `peer-chat` ships.
+3. `python3 scripts/sync-peer-chat-shared.py`, which refreshes both webrev copies and the graphics files in `peer-chat`.
 4. Remove an asset that upstream dropped. `tests/test-annotate-document-upstream.bats` names any unpinned file.

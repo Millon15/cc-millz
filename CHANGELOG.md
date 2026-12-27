@@ -1,5 +1,19 @@
 # Changelog
 
+## annotate-document v0.2.0 and peer-chat v0.23.0 - 2026-12-27
+
+### Added
+
+- **webrev pages draw diagrams and charts between the paragraphs.** In a markdown file, a `mermaid` fence becomes a
+  diagram and a `chart` fence becomes a bar, column, line or share chart. `/peer-chat:design` proposals get the same.
+- Every figure takes notes on its fence line, and its source rows, folded by default, take notes on their own lines.
+- Expand a figure to pan and zoom it. A before and an after figure open side by side. A list right after a diagram
+  with ①..⑦ in its labels shows beside it.
+- A figure that cannot be drawn shows its source and the reason. `WEBREV_GRAPHICS=off` turns figures off.
+
+Diagrams are drawn by a bundled Mermaid 11, so a page with a diagram is about 3.5 MB larger. The vendored webrev files
+are unchanged.
+
 ## essentials v0.11.0 - 2026-12-26
 
 ### Changed

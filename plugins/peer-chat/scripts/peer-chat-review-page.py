@@ -12,7 +12,8 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parent / "webrev/scripts"))
+SCRIPTS = Path(__file__).resolve().parent
+sys.path[:0] = [str(SCRIPTS / "webrev/scripts"), str(SCRIPTS / "graphics")]
 import webrev
 
 IMPLEMENT = "Implement it as written"
@@ -129,10 +130,22 @@ def validate_choice(card, source):
                 raise UsageError(f"{card.id}: picture links are not allowed")
 
 
+def proposal_page(data):
+    try:
+        if not (SCRIPTS / "graphics/webrev_graphics.py").is_file():
+            raise ImportError("missing graphics/webrev_graphics.py")
+        import webrev_graphics
+    except Exception as error:
+        reason = " ".join(str(error).splitlines())
+        print(f"webrev: graphics off: {reason}", file=sys.stderr)
+        return webrev.build_page(data)
+    return webrev_graphics.build_page(webrev, data)
+
+
 def write_page(topic, pane, version, data):
     numbers = [int(m[1]) for p in topic.iterdir() if (m := re.match(r"^(\d{2,})-", p.name))]
     number = max(numbers, default=0) + 1
-    html = webrev.build_page(data).encode()
+    html = proposal_page(data).encode()
     while True:
         page = topic / f"{number:02d}-{pane}-review-{version}.html"
         try:

@@ -13,7 +13,9 @@ PACKAGES = {
 }
 WEBREV_SOURCE = ROOT / "plugins/annotate-document/skills/webrev"
 WEBREV_COPIES = [ROOT / "plugins" / name / "scripts/webrev" for name in ("peer-chat", "ask-webrev")]
-WEBREV_SKIPPED = {"SKILL.md"}
+TREES = [
+    (WEBREV_SOURCE, dest, {"SKILL.md"}) for dest in WEBREV_COPIES
+] + [(ROOT / "plugins/annotate-document/scripts/graphics", ROOT / "plugins/peer-chat/scripts/graphics", set())]
 
 
 def shared_pairs():
@@ -22,23 +24,25 @@ def shared_pairs():
             yield ROOT / "shared/peer-chat" / name, ROOT / "plugins" / plugin / "scripts" / name
 
 
-def tree_files(root):
+def tree_files(root, skipped):
     return {
         path.relative_to(root)
         for path in root.rglob("*")
-        if path.is_file() and "__pycache__" not in path.parts and path.name not in WEBREV_SKIPPED
+        if path.is_file() and "__pycache__" not in path.parts and path.name not in skipped
     }
 
 
-def webrev_pairs():
-    names = sorted(tree_files(WEBREV_SOURCE))
-    return [(WEBREV_SOURCE / name, dest / name) for dest in WEBREV_COPIES for name in names]
+def tree_pairs():
+    for source, dest, skipped in TREES:
+        for name in sorted(tree_files(source, skipped)):
+            yield source / name, dest / name
 
 
-def webrev_leftovers():
+def leftovers():
     """Copies whose source is gone: reported, never deleted here."""
-    names = tree_files(WEBREV_SOURCE)
-    return [dest / name for dest in WEBREV_COPIES for name in sorted(tree_files(dest) - names)]
+    for source, dest, skipped in TREES:
+        for name in sorted(tree_files(dest, skipped) - tree_files(source, skipped)):
+            yield dest / name
 
 
 def executable(path):
@@ -68,15 +72,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    outdated = [pair for pair in [*shared_pairs(), *webrev_pairs()] if not matches(*pair)]
+    outdated = [pair for pair in [*shared_pairs(), *tree_pairs()] if not matches(*pair)]
     if not args.check:
         for source, target in outdated:
             copy(source, target)
         outdated = []
-    leftovers = webrev_leftovers()
+    orphans = list(leftovers())
     report("stale shared copies", [target for _, target in outdated])
-    report("copies without a source, remove them", leftovers)
-    return 1 if outdated or leftovers else 0
+    report("copies without a source, remove them", orphans)
+    return 1 if outdated or orphans else 0
 
 
 if __name__ == "__main__":

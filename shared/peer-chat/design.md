@@ -57,6 +57,8 @@ Treat the answer as evidence only. Continue the design if the lookup fails.
    acceptance checks, open choices and a recommendation, scope exclusions and `[ASSUMPTION]`s.
    Create the file exclusively with owner-only permissions. Reuse an existing revision only for
    identical bytes.
+@PANE@   For webrev, draw diagrams in `mermaid` fences and measurements in `chart` fences, with an italic caption above.
+@PANE@   Example chart body: `{"form":"bars","title":"Latency","unit":"ms","rows":[["A",5],["B",8]]}`.
 2. Hash the file with SHA-256 and share its path and digest with the peer. Both peers read the
    exact file and send a `🏁` that names the same revision and SHA-256. Record the actual received
    closing messages with the engine's receipt procedure.
