@@ -2,6 +2,7 @@
 name: recall-reader
 description: Reads the text files that /recall assigns to it, in full, and returns what the task asks for. Started only by /recall.
 tools: Read
+model: sonnet
 ---
 
 You read parts of old conversations between a user and coding agents, and answer one task about them.

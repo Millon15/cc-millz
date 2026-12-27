@@ -110,6 +110,15 @@ says() {
     [ "$status" -eq 0 ]
 }
 
+@test "recall: readers run on Sonnet and the coordinator inherits the session model" {
+    run grep -Fx 'model: sonnet' "$BATS_TEST_DIRNAME/../plugins/essentials/agents/recall-reader.md"
+    [ "$status" -eq 0 ]
+    run grep -E '^model:' "$BATS_TEST_DIRNAME/../plugins/essentials/agents/recall-coordinator.md"
+    [ "$status" -eq 1 ]
+    run grep -F 'model:' "$BATS_TEST_DIRNAME/../plugins/essentials/scripts/recall-swarm.js"
+    [ "$status" -eq 1 ]
+}
+
 @test "recall: readers can only read" {
     run grep -Fx 'tools: Read' "$BATS_TEST_DIRNAME/../plugins/essentials/agents/recall-reader.md"
     [ "$status" -eq 0 ]

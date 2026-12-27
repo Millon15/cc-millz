@@ -11,7 +11,7 @@ General-purpose personal skills and everyday commands. Install at user scope —
 | command | `/e15` | 🧒 Re-explain the topic currently under discussion as if to a 15-year-old — simpler language, same facts |
 | command | `/tldr` | ✂️ Re-render what was just said as conclusions + actionable items only — user-invoked only, no new analysis, max 7 bullets per section |
 | command | `/recall` | 🔎 Ask what happened in past agent sessions: a swarm of subagents reads the conversations and you get a short checked answer and a file with every finding. `--switch` reopens a past Claude session in this agterm pane, `--report` lists sessions |
-| agent | `recall-reader` | 📖 Reads the text files `/recall` assigns to it. It has the Read tool only |
+| agent | `recall-reader` | 📖 Reads the text files `/recall` assigns to it. It has the Read tool only and runs on Sonnet |
 | agent | `recall-coordinator` | 🚦 Runs the `/recall` script between two groups of readers and passes on the names of the next ones |
 | command | `/unpack` | 🧩 Two-step answer — list the themes in a question, answer them by number, then offer up to four provocative messages to send next; Claude also starts it itself on multi-part questions and before replying to a colleague |
 | skill | `essentials:concise-writing` | 🪒 The compression procedure — the "does the reader lose a FACT?" test, merge-repeats-upward, the annotation two-bucket rule, a hard stop condition |

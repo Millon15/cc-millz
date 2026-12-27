@@ -1,5 +1,13 @@
 # Changelog
 
+## essentials v0.11.1 - 2026-12-27
+
+### Changed
+
+- **`/recall` readers run on Sonnet** instead of the session's model, in all four stages. The coordinator still uses the
+  session's model. One week of transcripts priced the readers at about $561 on Opus at list price; the same usage on
+  Sonnet is half of that.
+
 ## annotate-document v0.2.0 and peer-chat v0.23.0 - 2026-12-27
 
 ### Added
