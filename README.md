@@ -22,7 +22,7 @@ Provenance: several of these plugins were generalized out of a private codebase 
 
 | Plugin | Description |
 |--------|-------------|
-| [🚧 agent-claims](plugins/agent-claims/README.md) | Keeps agents in one checkout from overwriting each other: an edit to a file another live agterm agent has claimed is refused, `hold` reserves files, `ls --agents` lists who holds what. Installs one script; you register the hooks |
+| [🚧 agent-claims](plugins/agent-claims/README.md) | Keeps agents in one checkout from overwriting each other: an edit to a file another live agterm agent has claimed is refused, `hold` reserves files, `who` shows recorded claims, `ls --agents` shows what each agent is working on. Installs one script; you register the hooks |
 | [🪧 agterm-lanes](plugins/agterm-lanes/README.md) | Self-labelling panes, reboot recovery, switching a pane to the session `/recall` found, and an opt-in prompt to close a finished task |
 | [📝 annotate-document](plugins/annotate-document/README.md) | Review any plan, document, HTML page or draft as a rendered page over your agterm session: click a line to leave a note, answer the agent's questions on cards, submit. umputun's annotate-document recipe, vendored unmodified and pinned by sha256 |
 | [❓ ask-webrev](plugins/ask-webrev/README.md) | Claude Code questions open as a page over your agterm session instead of the built-in dialog: context for each question that you can comment on, the options as cards, and any question can stay unanswered. Built on umputun's webrev page |

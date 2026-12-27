@@ -10,12 +10,20 @@ Several agents in one checkout overwrite each other's files. This script lets ea
 
 ## What it does
 
-- **🚫 Edit guard.** An edit claims its files for the current turn. If another live agent holds one of them, the edit is refused and the agent gets the owner's address, so it can ask.
+- **🚫 Edit guard.** An edit claims its files for the current turn. If another agent holds one of them, the edit is refused and the agent gets the owner's address, so it can ask.
 - **📌 Holds.** `agent-claims hold PATH...` reserves files across turns, or before writing them from the shell. The guard cannot see shell writes.
 - **🪪 Session card.** At session start each agent gets a short text: its own agterm address, its peer in the split, and the commands for reading other sessions.
-- **👥 Agent list.** `agent-claims ls --agents` lists the agents in every open window with their status and claims.
+- **👥 Agent table.** `agent-claims ls --agents` prints one row per agent in every open window: status, purpose, checkout, number of claims and address.
+- **🎯 Purpose.** Each agent can set one line about its task. The card asks for it. In Claude Code, Codex and Cursor, an agent that has not set one is reminded once, at its second prompt; subagent prompts do not count. Antigravity gets the card only.
+- **🔎 Who.** `agent-claims who PATH...` shows the recorded claim on a file, or on a directory above it, whether that agent can still be reached, and whether the file is uncommitted. It only reads.
 
-A claim never blocks anyone after its owner is gone. The script checks the owner's process, its start time and its pane before it refuses an edit.
+A claim stops blocking once its owner is confirmed gone: the script checks the owner's process, its start time and its pane. An owner it cannot check still blocks.
+
+## What it does not do
+
+- It does not know who wrote a file. `who` shows claims, and answers `unknown` when there is none.
+- It does not stop shell writes, and it does not make a file that two agents edited safe to commit.
+- It does not block an edit when the check itself fails, for example because Git timed out. It tries to log the failure to `~/.local/state/agent-claims/errors.log` (at most 64 KB, no file names, contents or prompts) and to tell Claude Code and Codex.
 
 ## Commands
 
@@ -23,12 +31,14 @@ A claim never blocks anyone after its owner is gone. The script checks the owner
 |---------|-------------|
 | `agent-claims hold PATH... [--note TEXT]` | reserve files until you release them |
 | `agent-claims release PATH...` or `release --all` | give them back |
-| `agent-claims ls [--json]` | list stored claims |
-| `agent-claims ls --agents [--json]` | list agents and what each one holds |
+| `agent-claims who PATH...` | show the claim on each path, its owner and the file's Git state; `unknown` is an answer, not an error |
+| `agent-claims purpose TEXT` or `purpose --clear` | set or clear this agent's line, at most 120 characters; a new conversation in the pane drops it |
+| `agent-claims ls [--all] [--json]` | list claims; owners that are gone are hidden unless you pass `--all` |
+| `agent-claims ls --agents [--json]` | list agents with their purpose and number of claims; `--json` lists the claimed paths |
 | `agent-claims --hook EVENT` | read a client's hook payload on stdin and answer it |
 | `agent-claims --version` | print the installed version |
 
-Exit codes: `0` done, `1` refused or unavailable, `2` wrong usage. Claims are stored in `~/.local/state/agent-claims/claims.sqlite3`.
+Exit codes: `0` done, `1` refused or unavailable, `2` wrong usage. Claims and purposes are stored in `~/.local/state/agent-claims/claims.sqlite3`.
 
 ## Install and update
 
@@ -48,15 +58,15 @@ The script answers Claude Code, Codex, Cursor and Antigravity (`agy`). Register 
 ```json
 {
   "hooks": {
-    "SessionStart": [{ "hooks": [{ "type": "command", "timeout": 5, "command": "$HOME/.local/bin/agent-claims --hook sessionStart" }] }],
-    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "timeout": 5, "command": "$HOME/.local/bin/agent-claims --hook beforeSubmitPrompt" }] }],
-    "PreToolUse": [{ "hooks": [{ "type": "command", "timeout": 5, "command": "$HOME/.local/bin/agent-claims --hook preToolUse" }] }],
-    "PostToolUse": [{ "hooks": [{ "type": "command", "timeout": 5, "command": "$HOME/.local/bin/agent-claims --hook postToolUse" }] }],
-    "Stop": [{ "hooks": [{ "type": "command", "timeout": 5, "command": "$HOME/.local/bin/agent-claims --hook stop" }] }]
+    "SessionStart": [{ "hooks": [{ "type": "command", "timeout": 5, "command": "\"$HOME/.local/bin/agent-claims\" --hook sessionStart" }] }],
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "timeout": 5, "command": "\"$HOME/.local/bin/agent-claims\" --hook beforeSubmitPrompt" }] }],
+    "PreToolUse": [{ "hooks": [{ "type": "command", "timeout": 5, "command": "\"$HOME/.local/bin/agent-claims\" --hook preToolUse" }] }],
+    "PostToolUse": [{ "hooks": [{ "type": "command", "timeout": 5, "command": "\"$HOME/.local/bin/agent-claims\" --hook postToolUse" }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "timeout": 5, "command": "\"$HOME/.local/bin/agent-claims\" --hook stop" }] }]
   }
 }
 ```
 
 - **Codex** takes the same five events in `~/.codex/hooks.json`.
-- **Antigravity** also needs `preModelInvocation`, which delivers the card and mailbox reminders. Set `AGENT_HOOK_AGENT=agy` on its commands if it is not recognised.
+- **Antigravity** also needs `preModelInvocation`, which delivers mailbox reminders. Set `AGENT_HOOK_AGENT=agy` on its commands if it is not recognised.
 - **The plugin registers none of these itself.** A client that already gets them from a shared config would run every check twice.

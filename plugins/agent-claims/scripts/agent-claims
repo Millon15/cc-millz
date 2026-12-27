@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 import argparse
-import hashlib
+import fcntl
 import json
 import os
 import re
@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from enum import Enum, auto
 from pathlib import Path
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 ENV = os.environ
 PROCESS_NAMES = {
     "claude": "claude", "codex": "codex", "cursor-agent": "cursor",
@@ -33,6 +33,10 @@ CREATE TABLE IF NOT EXISTS claims (
     path_key TEXT PRIMARY KEY, checkout TEXT, path TEXT, branch TEXT, socket TEXT, session TEXT, pane TEXT,
     generation TEXT, kind TEXT, turn TEXT, note TEXT, fingerprint TEXT,
     UNIQUE (checkout, path)
+);
+CREATE TABLE IF NOT EXISTS purposes (
+    generation TEXT PRIMARY KEY, purpose TEXT, updated INTEGER,
+    prompts INTEGER NOT NULL DEFAULT 0, reminded INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS turns (
     ordinal INTEGER PRIMARY KEY, generation TEXT, turn TEXT, UNIQUE (generation, turn)
@@ -71,8 +75,11 @@ class EditPath:
 
     @property
     def key(self):
-        path = str(self.path)
-        return unicodedata.normalize("NFC", path).casefold() if self.ignore_case else path
+        return path_key(self.path, self.ignore_case)
+
+
+def path_key(path, ignore_case):
+    return unicodedata.normalize("NFC", str(path)).casefold() if ignore_case else str(path)
 
 
 def state_dir(name):
@@ -248,6 +255,7 @@ def root_for(db, owner, thread="", process="", start=False, window="", borrow=Fa
             if window and window != root["window"]:
                 db.execute("UPDATE roots SET window=? WHERE socket=? AND session=? AND pane=?", (window, *key))
             return root["generation"]
+        db.execute("DELETE FROM purposes WHERE generation=?", (root["generation"],))
         db.execute("DELETE FROM claims WHERE generation=?", (root["generation"],))
         db.execute("DELETE FROM turns WHERE generation=?", (root["generation"],))
     generation = uuid.uuid4().hex
@@ -255,10 +263,15 @@ def root_for(db, owner, thread="", process="", start=False, window="", borrow=Fa
     return generation
 
 
+def git(cwd, *args):
+    # Hook paths can point inside a bare repository embedded in a checkout.
+    return run(["git", "-c", "safe.bareRepository=explicit", "-c", "core.fsmonitor=false", *args],
+               cwd=cwd, env={**ENV, "LC_ALL": "C"})
+
+
 def accessible_checkout(parent):
     try:
-        return Path(run(["git", "rev-parse", "--show-toplevel"], cwd=parent,
-                        env={**ENV, "LC_ALL": "C"})).resolve()
+        return Path(git(parent, "rev-parse", "--show-toplevel")).resolve()
     except subprocess.CalledProcessError as error:
         if "not a git repository" not in error.stderr or "dubious ownership" in error.stderr:
             raise
@@ -267,14 +280,14 @@ def accessible_checkout(parent):
 
 def git_branch(checkout):
     try:
-        return run(["git", "symbolic-ref", "--quiet", "--short", "HEAD"], cwd=checkout)
+        return git(checkout, "symbolic-ref", "--quiet", "--short", "HEAD")
     except subprocess.CalledProcessError:
-        return run(["git", "rev-parse", "--short", "HEAD"], cwd=checkout)
+        return git(checkout, "rev-parse", "--short", "HEAD")
 
 
 def ignores_case(checkout):
     try:
-        return run(["git", "config", "--bool", "core.ignorecase"], cwd=checkout) == "true"
+        return git(checkout, "config", "--bool", "core.ignorecase") == "true"
     except subprocess.CalledProcessError as error:
         if error.returncode != 1:
             raise
@@ -298,7 +311,7 @@ def edit_paths(cwd, paths, allow_outside=False):
                 continue
             raise ValueError("path must name a file inside a Git checkout")
         if checkout not in repos:
-            git_dir = run(["git", "rev-parse", "--absolute-git-dir"], cwd=checkout)
+            git_dir = git(checkout, "rev-parse", "--absolute-git-dir")
             repos[checkout] = git_branch(checkout), Path(git_dir), ignores_case(checkout)
         edit = EditPath(checkout, path, *repos[checkout])
         edits[edit.key] = edit
@@ -400,16 +413,6 @@ def claim_is_live(claim, owner, panes, window):
         return True
 
 
-def fingerprint(path):
-    try:
-        path = Path(path)
-        if not path.is_file() or path.stat().st_size > 4_000_000:
-            return "missing-or-large"
-        return hashlib.sha256(path.read_bytes()).hexdigest()
-    except OSError:
-        return "unavailable"
-
-
 def current_claims(db, edits):
     query = """
         SELECT c.*, r.generation AS live_generation, r.process AS live_process, r.window AS live_window
@@ -424,8 +427,8 @@ def live_conflict(existing, edits, owner, generation, panes, window):
                  if claim and claim["generation"] != generation and claim_is_live(claim, owner, panes, window)), None)
 
 
-def write_claims(db, existing, edits, owner, generation, turn, note, digests):
-    for claim, edit, digest in zip(existing, edits, digests):
+def write_claims(db, existing, edits, owner, generation, turn, note):
+    for claim, edit in zip(existing, edits):
         if claim and claim["generation"] == generation and claim["kind"] == "hold":
             continue
         kind = "turn" if turn is not None else "hold"
@@ -434,12 +437,10 @@ def write_claims(db, existing, edits, owner, generation, turn, note, digests):
             turns.update(json.loads(claim["turn"]))
         db.execute("INSERT OR REPLACE INTO claims VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                    (edit.key, str(edit.checkout), str(edit.path), edit.branch, owner.socket, owner.session, owner.pane,
-                    generation, kind, json.dumps(sorted(turns)) if kind == "turn" else None, note, digest))
+                    generation, kind, json.dumps(sorted(turns)) if kind == "turn" else None, note, None))
 
 
 def claim_paths(owner, generation, panes, window, edits, turn=None, note=""):
-    audit = turn is None and ENV.get("AGENT_CLAIMS_AUDIT") == "1"
-    digests = [fingerprint(edit.path) if audit else None for edit in edits]
     for _ in range(3):
         with transaction(write=False) as db:
             existing = current_claims(db, edits)
@@ -454,7 +455,7 @@ def claim_paths(owner, generation, panes, window, edits, turn=None, note=""):
             root = root_row(db, owner)
             if not generation or not root or root["generation"] != generation:
                 raise Unavailable("The agterm pane owner changed. Retry the edit from the current pane.")
-            write_claims(db, existing, edits, owner, generation, turn, note, digests)
+            write_claims(db, existing, edits, owner, generation, turn, note)
             return None
     raise Unavailable("The agterm claims changed during acquisition. Retry the edit.")
 
@@ -488,6 +489,12 @@ def release_claims(db, generation, paths):
                    ((generation, edit.key) for edit in paths))
 
 
+def pane_agent(session, pane):
+    key = {"left": "foreground", "right": "splitForeground"}.get(pane["kind"])
+    command = session.get(key) or []
+    return process_agent(command[0]) if command else None
+
+
 def peer_for(owner, panes):
     directory = Path(ENV.get("AGTERM_LANES_STATE") or state_dir("agterm-lanes")) / "pairs"
     if not re.fullmatch(r"[\w-]+", owner.session):
@@ -502,9 +509,10 @@ def peer_for(owner, panes):
         if side not in ("left", "right") or not isinstance(record, dict):
             continue
         token = record.get("paneId")
-        harness = record.get("harness")
-        if (isinstance(token, str) and token != owner.pane and record.get("armedAt")
-                and harness in ("claude", "codex", "cursor", "agy") and (owner.session, token) in panes):
+        if not isinstance(token, str) or token == owner.pane or not record.get("armedAt"):
+            continue
+        peer = panes.get((owner.session, token))
+        if peer and (harness := pane_agent(*peer)):
             return token, harness
     return None
 
@@ -530,15 +538,19 @@ def startup_card(owner, panes):
         "Use a separate worktree for independent edits.",
         f"In a shared checkout, claim shell writes with {claims} hold PATH.",
         f"List agents and their claims: {claims} ls --agents",
+        f"When you know the task, and again only if it changes, run {claims} purpose 'ONE LINE'. Omit secrets.",
+        f"If other files block a commit, run {claims} who PATH. Ask a reachable claimant if needed. Leave unrelated changes alone.",
         "Keep an explicit hold across turns. After handoff, re-read the file before editing.",
     ))
 
 
 def set_context(owner, panes, window, cwd):
-    if panes[(owner.session, owner.pane)][1]["kind"] != "left" or not cwd:
+    session, pane = panes[(owner.session, owner.pane)]
+    context = session.get("context")
+    if pane["kind"] != "left" or not cwd or (context and not re.fullmatch(r"[^@\s]+@[^@\s]+", context)):
         return
     try:
-        checkout = Path(run(["git", "rev-parse", "--show-toplevel"], cwd=cwd))
+        checkout = Path(git(cwd, "rev-parse", "--show-toplevel"))
         branch = git_branch(checkout)
         session_ctl(owner, window, "session", "context", f"{checkout.name}@{branch}")
     except (OSError, subprocess.SubprocessError):
@@ -620,30 +632,7 @@ def stop_claims(db, generation, thread, turn, is_root):
             db.execute("DELETE FROM claims WHERE path_key=?", key)
 
 
-def audit_claims(generation):
-    with transaction(write=False) as db:
-        rows = db.execute("SELECT * FROM claims WHERE generation=? AND fingerprint IS NOT NULL",
-                          (generation,)).fetchall()
-    changed = [(claim, digest) for claim in rows
-               if (digest := fingerprint(claim["path"])) != claim["fingerprint"]]
-    if not changed:
-        return []
-    report = []
-    with transaction() as db:
-        for claim, digest in changed:
-            result = db.execute("UPDATE claims SET fingerprint=? WHERE path_key=? AND generation=? AND fingerprint=?",
-                                (digest, claim["path_key"], generation, claim["fingerprint"]))
-            if result.rowcount:
-                report.append(claim["path"])
-    return report
-
-
-def mailbox_nudge(owner, pane):
-    if not pane.get("pendingMessages"):
-        return None
-    mail = json.loads(ctl(owner.socket, "msg", "read", "--json", "--as", owner.target))
-    if not mail.get("result", {}).get("messages"):
-        return None
+def mailbox_nudge(owner):
     return (f"Your agterm pane has unread mail. Run agtermctl msg read --socket "
             f"{shlex.quote(owner.socket)} to check for a claim handoff and decide whether to release or keep it.")
 
@@ -690,7 +679,15 @@ def begin_turn(owner, window, thread, process, turn):
     departed = departed_root(owner, process)
     with transaction() as db:
         generation = root_for(db, owner, thread, process, window=window, prompt=True, departed=departed)
+        if not generation:
+            return False
         register_turn(db, generation, turn)
+        db.execute("INSERT OR IGNORE INTO purposes(generation) VALUES (?)", (generation,))
+        db.execute("UPDATE purposes SET prompts=prompts+1 WHERE generation=? AND prompts<2", (generation,))
+        return db.execute("""
+            UPDATE purposes SET reminded=1
+            WHERE generation=? AND prompts=2 AND purpose IS NULL AND reminded=0
+        """, (generation,)).rowcount == 1
 
 
 def claim_hook(event, payload, agent, owner, panes, window, process, paths):
@@ -701,8 +698,9 @@ def claim_hook(event, payload, agent, owner, panes, window, process, paths):
     if not thread:
         return None
     if event == "beforeSubmitPrompt":
-        if turn:
-            begin_turn(owner, window, thread, process, turn)
+        if agent != "agy" and begin_turn(owner, window, thread, process, turn):
+            claims = shlex.quote(str(Path(__file__).resolve()))
+            return hook_context(agent, "UserPromptSubmit", f"Set your task with {claims} purpose 'ONE LINE'. Omit secrets.")
         return None
     if event == "stop" and (agent != "agy" or payload.get("fullyIdle") is True):
         with transaction(create=False) as db:
@@ -710,20 +708,13 @@ def claim_hook(event, payload, agent, owner, panes, window, process, paths):
             is_root = generation and root_row(db, owner)["thread"] == thread
             if generation:
                 stop_claims(db, generation, thread, turn, is_root)
-        changed = audit_claims(generation) if is_root and ENV.get("AGENT_CLAIMS_AUDIT") == "1" else []
-        if changed:
-            names = ", ".join(repr(Path(path).name) for path in changed[:8])
-            session_ctl(owner, window, "notify", f"{len(changed)} held paths changed. Changes are unattributed. {names}",
-                        "--title", "Claim audit")
     pane = panes[(owner.session, owner.pane)][1]
     if event == mailbox_event(agent) and pane.get("pendingMessages"):
         with transaction(create=False) as db:
             generation = root_for(db, owner, thread, process) if db else None
             held = generation and owns_claims(db, generation)
         if held:
-            message = mailbox_nudge(owner, pane)
-            if message:
-                return hook_context(agent, "PreInvocation" if agent == "agy" else "PostToolUse", message)
+            return hook_context(agent, "PreInvocation" if agent == "agy" else "PostToolUse", mailbox_nudge(owner))
     return None
 
 
@@ -760,6 +751,30 @@ ERRORS = (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError, 
           StopIteration, Unavailable)
 
 
+def failed_check(agent, error):
+    log = store_path().with_name("errors.log")
+    message = "Edit claim check failed. The edit was allowed."
+    try:
+        log.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        command = getattr(error, "cmd", None)
+        program = ""
+        if isinstance(command, (list, tuple)) and command:
+            program = " " + printable(Path(command[0]).name)[:128]
+        entry = f"{int(time.time())} preToolUse{program} {type(error).__name__}\n".encode(errors="replace")
+        with os.fdopen(os.open(log, os.O_CREAT | os.O_APPEND | os.O_WRONLY | os.O_NOFOLLOW, 0o600), "ab") as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if os.fstat(stream.fileno()).st_size + len(entry) > 65536:
+                stream.truncate(0)
+            stream.write(entry)
+        message += f" See {log}."
+    except OSError:
+        message += f" Could not write {log}."
+    print(message, file=sys.stderr)
+    if agent in ("claude", "codex"):
+        return hook_context(agent, "PreToolUse", message)
+    return neutral(agent, "preToolUse")
+
+
 def hook(event):
     if sys.stdin.isatty():
         return
@@ -769,73 +784,219 @@ def hook(event):
         return
     if not isinstance(payload, dict):
         return
-    if event == "beforeSubmitPrompt" and not (payload.get("turn_id") or payload.get("generation_id")):
-        return
     paths = tool_paths(payload) if event == "preToolUse" else []
     needs_identity = event != "preToolUse" or paths
     ancestry = ancestors() if needs_identity and address() else []
     agent = hook_agent(payload, ancestry)
     try:
         output = configured_hook(event, payload, agent, ancestry, paths)
-    except ERRORS:
-        output = None
+    except ERRORS as error:
+        output = failed_check(agent, error) if paths and address() else None
     output = output if output is not None else neutral(agent, event)
     if output is not None:
         print(json.dumps(output))
 
 
-def listed_claims():
-    with transaction(create=False, write=False) as db:
-        rows = db.execute("SELECT * FROM claims ORDER BY checkout, path").fetchall() if db else []
-        claims = [{k: row[k] for k in ("checkout", "path", "branch", "session", "pane", "kind", "note")}
-                  for row in rows]
-    return claims
+def stored_rows():
+    path = store_path()
+    if not path.is_file():
+        return [], []
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=0.8)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("BEGIN")
+        rows = db.execute("""
+            SELECT c.*, r.generation AS current_generation, r.process
+            FROM claims c LEFT JOIN roots r USING(socket,session,pane)
+            ORDER BY checkout, path
+        """).fetchall()
+        purposes = []
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='purposes'").fetchone():
+            purposes = db.execute("""
+                SELECT r.*, p.purpose, p.updated FROM roots r JOIN purposes p USING(generation)
+                WHERE p.purpose IS NOT NULL
+            """).fetchall()
+    return rows, purposes
 
 
-def display_claims(as_json, show_agents):
-    claims = listed_claims()
-    if show_agents:
-        return display_agents(as_json, claims)
-    if as_json:
-        print(json.dumps(claims))
-        return
-    for claim in claims:
-        print(f'{claim["kind"]} {claim["path"]!r} {claim["session"]}:{claim["pane"]} {claim["branch"]!r}')
+def inventory(show_all=False):
+    rows, purposes = stored_rows()
+    states = {}
+
+    def state(row):
+        process = row["process"]
+        if process not in states:
+            states[process] = process_state(process)
+        return states[process]
+
+    claims = []
+    for row in rows:
+        owner = state(row)
+        if row["current_generation"] != row["generation"]:
+            owner = ProcessState.DEPARTED if row["current_generation"] else ProcessState.UNKNOWN
+        if show_all or owner != ProcessState.DEPARTED:
+            claims.append(dict(row, owner=owner))
+    by_pane = {(r["socket"], r["session"], r["pane"]): r for r in purposes if state(r) != ProcessState.DEPARTED}
+    return claims, by_pane
 
 
-def agent_row(session, pane, claims):
-    role = pane["kind"]
-    foreground = session.get({"left": "foreground", "right": "splitForeground"}.get(role, ""), [])
-    harness = process_agent(foreground[0]) if foreground else None
-    held = [claim for claim in claims if (claim["session"], claim["pane"]) ==
-            (session["id"], pane["paneID"])]
-    if not harness and not held:
-        return None
-    status = session.get("status") if session.get("statusPane") == role else None
-    return {"session": session["id"], "pane": pane["paneID"], "agent": harness, "status": status or "idle",
-            "context": session.get("context"), "claims": held}
+def public_claim(row):
+    fields = ("checkout", "path", "branch", "session", "pane", "kind", "note")
+    return {**{k: row[k] for k in fields}, "ownerState": row["owner"].name.lower()}
 
 
-def display_agents(as_json, claims):
-    socket = ENV.get("AGTERM_SOCKET")
-    if not socket:
-        raise Unavailable("agent-claims ls --agents requires AGTERM_SOCKET")
+def owner_label(claim):
+    return {ProcessState.LIVE: "owner live", ProcessState.DEPARTED: "owner gone",
+            ProcessState.UNKNOWN: "owner unknown"}[claim["owner"]]
+
+
+def all_panes(socket):
     panes = {}
     for window in open_windows(socket):
         panes.update(snapshot(socket, window))
-    agents = [row for session, pane in panes.values() if (row := agent_row(session, pane, claims))]
-    if as_json:
-        print(json.dumps(agents))
-        return
-    for agent in agents:
-        paths = " ".join(repr(claim["path"]) for claim in agent["claims"])
-        print(f'{agent["session"]}:{agent["pane"]} {agent["agent"] or "agent"} {agent["status"]} '
-              f'{agent["context"] or ""} {paths}'.rstrip())
+    return panes
+
+
+def git_status(edit):
+    try:
+        result = git(edit.checkout, "--no-optional-locks", "--literal-pathspecs", "status", "--porcelain",
+                     "--ignored", "--untracked-files=normal", "--", str(edit.path))
+    except (OSError, subprocess.SubprocessError):
+        return "git status unknown"
+    if not result:
+        return "clean"
+    return "ignored" if all(line.startswith("!!") for line in result.splitlines()) else "uncommitted"
+
+
+def find_claim(edit, by_key):
+    if edit.key in by_key:
+        return "exact", by_key[edit.key]
+    for parent in edit.path.parents:
+        if parent == edit.checkout:
+            break
+        key = path_key(parent, edit.ignore_case)
+        if key in by_key and Path(by_key[key]["checkout"]) == edit.checkout:
+            return f"directory hint {str(parent)!r}", by_key[key]
+    return "unknown", None
+
+
+def contact(claim, panes):
+    if claim["owner"] == ProcessState.DEPARTED:
+        return "owner gone, unreachable"
+    target = claim["session"], claim["pane"]
+    label = f"{owner_label(claim)} {target[0]}:{target[1]}"
+    if panes is None or claim["socket"] != ENV.get("AGTERM_SOCKET"):
+        return f"{label}, reachability unknown"
+    if target not in panes:
+        return f"{label}, pane unavailable"
+    session, pane = panes[target]
+    reachable = "reachable" if claim["owner"] == ProcessState.LIVE else "reachability unknown"
+    return f"{label} {session.get('name', '')!r} {pane['kind']} {pane_status(session, pane)}, {reachable}"
+
+
+def who(paths):
+    claims, _ = inventory(show_all=True)
+    by_key = {row["path_key"]: row for row in claims}
+    socket = ENV.get("AGTERM_SOCKET")
+    try:
+        panes = all_panes(socket) if socket else None
+    except ERRORS:
+        panes = None
+    for name in paths:
+        try:
+            edits = edit_paths(Path.cwd(), [name], allow_outside=True)
+        except (OSError, subprocess.SubprocessError):
+            print(f"{name!r}: unknown, git status unavailable")
+            continue
+        kind, claim = find_claim(edits[0], by_key) if edits else ("unknown", None)
+        details = contact(claim, panes) if claim else f"try {shlex.quote(str(Path(__file__).resolve()))} ls --agents"
+        status = git_status(edits[0]) if edits else "outside Git"
+        print(f"{name!r}: {kind} {details}, {status}")
+
+
+def pane_status(session, pane):
+    role = pane["kind"]
+    if role in (session.get("activePanes") or []):
+        return "active"
+    if not session.get("status"):
+        return "idle"
+    if session.get("statusPane") == role:
+        return session["status"]
+    return "unknown"
+
+
+def agent_rows(socket, claims, purposes):
+    for (sid, token), (session, pane) in all_panes(socket).items():
+        harness = pane_agent(session, pane)
+        key = socket, sid, token
+        purpose = purposes.get(key)
+        held = [public_claim(c) for c in claims if (c["socket"], c["session"], c["pane"]) == key]
+        if not harness and not held and not purpose:
+            continue
+        role = pane["kind"]
+        cwd = session.get({"left": "cwd", "right": "splitCwd", "scratch": "scratchCwd"}.get(role))
+        yield {"session": sid, "pane": token, "agent": harness, "status": pane_status(session, pane),
+               "context": session.get("context"), "claims": held, "name": session.get("name"), "role": role,
+               "purpose": purpose["purpose"] if purpose else None,
+               "purposeUpdated": purpose["updated"] if purpose else None}, cwd
+
+
+def age(updated):
+    if updated is None:
+        return "-"
+    seconds = max(0, int(time.time()) - updated)
+    for size, unit in ((86400, "d"), (3600, "h"), (60, "m")):
+        if seconds >= size:
+            return f"{seconds // size}{unit}"
+    return f"{seconds}s"
+
+
+def printable(value):
+    return "".join(c if c.isprintable() else "?" for c in value)
+
+
+def print_agents(rows):
+    table = [("SESSION", "PANE", "AGENT", "STATUS", "PURPOSE", "AGE", "CHECKOUT", "CLAIMS", "ADDRESS")]
+    for row, cwd in rows:
+        table.append((row["name"] or "-", row["role"], row["agent"] or "-", row["status"],
+                      row["purpose"] or "-", age(row["purposeUpdated"]), cwd or "-",
+                      str(len(row["claims"])), f'{row["session"]}:{row["pane"]}'))
+    table = [[printable(value) for value in row] for row in table]
+    widths = [max(map(len, column)) for column in zip(*table)]
+    for values in table:
+        print("  ".join(value.ljust(width) for value, width in zip(values, widths)).rstrip())
+
+
+def display_claims(args):
+    claims, purposes = inventory(args.all)
+    if args.agents:
+        socket = ENV.get("AGTERM_SOCKET")
+        if not socket:
+            raise Unavailable("agent-claims ls --agents requires AGTERM_SOCKET")
+        rows = list(agent_rows(socket, claims, purposes))
+        if args.json:
+            print(json.dumps([row for row, _ in rows]))
+        else:
+            print_agents(rows)
+    elif args.json:
+        print(json.dumps([public_claim(c) for c in claims]))
+    else:
+        for c in claims:
+            print(f'{c["kind"]} {c["path"]!r} {c["session"]}:{c["pane"]} {c["branch"]!r} {owner_label(c)}')
+
+
+def set_purpose(db, generation, text):
+    db.execute("""
+        INSERT INTO purposes(generation, purpose, updated, reminded) VALUES (?, ?, ?, 1)
+        ON CONFLICT(generation) DO UPDATE SET purpose=excluded.purpose, updated=excluded.updated, reminded=1
+    """, (generation, text, int(time.time()) if text else None))
 
 
 def claim_cli(args):
     if args.command == "ls":
-        display_claims(args.json, args.agents)
+        display_claims(args)
+        return 0
+    if args.command == "who":
+        who(args.paths)
         return 0
     owner = address()
     if not owner:
@@ -846,11 +1007,14 @@ def claim_cli(args):
     ancestry = ancestors()
     if len(ancestry) > 1:
         raise Unavailable("agent-claims requires the pane's root agent")
-    edits = edit_paths(Path.cwd(), args.paths)
+    edits = edit_paths(Path.cwd(), args.paths) if args.command != "purpose" else []
     with transaction() as db:
         generation = root_for(db, owner, process=ancestry[0][1] if ancestry else "", window=window)
         if not generation:
             raise Unavailable("the current process does not own this pane's claims")
+        if args.command == "purpose":
+            set_purpose(db, generation, args.text)
+            return 0
         if args.command == "release":
             release_claims(db, generation, edits)
             return 0
@@ -877,11 +1041,23 @@ def main():
     listing = commands.add_parser("ls")
     listing.add_argument("--json", action="store_true")
     listing.add_argument("--agents", action="store_true")
+    listing.add_argument("--all", action="store_true")
+    commands.add_parser("who").add_argument("paths", nargs="+")
+    purpose = commands.add_parser("purpose")
+    choice = purpose.add_mutually_exclusive_group(required=True)
+    choice.add_argument("text", nargs="?")
+    choice.add_argument("--clear", action="store_true")
     args = parser.parse_args()
+    if args.command == "purpose" and not args.clear:
+        if not args.text.strip() or len(args.text) > 120 or not args.text.isprintable():
+            parser.error("purpose requires 1 to 120 printable characters on one line")
     if args.command == "release" and args.all == bool(args.paths):
         parser.error("release requires paths or --all")
     try:
         return claim_cli(args)
+    except sqlite3.Error as error:
+        print(f"agent-claims: {args.command} failed accessing {store_path()}: {error}", file=sys.stderr)
+        return 1
     except (ValueError, subprocess.CalledProcessError, StopIteration):
         print("agent-claims: provide file paths within a Git checkout", file=sys.stderr)
         return 2

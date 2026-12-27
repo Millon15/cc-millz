@@ -7,7 +7,7 @@
     {
       "name": "agent-claims",
       "source": "./plugins/agent-claims",
-      "description": "Edit guard for several agents in one checkout: refuses an edit to a file another live agterm agent has claimed, reserves files with hold, and lists agents and their claims. Installs one script; you register the hooks. Requires the agterm terminal (macOS)."
+      "description": "Edit guard for several agents in one checkout: refuses an edit to a file another live agterm agent has claimed, reserves files with hold, shows recorded claims with who, and shows what each agent is working on. Installs one script; you register the hooks. Requires the agterm terminal (macOS)."
     },
     {
       "name": "agterm-lanes",

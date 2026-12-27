@@ -42,7 +42,7 @@ version_of() {
 # macOS has no flock command. The lock belongs to descriptor 9, so it outlives this python3 and ends with the script.
 take_lock() {
 	exec 9>>"$lock" || return 1
-	python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'
+	python3 -I -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'
 }
 
 is_newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$1" ]; }

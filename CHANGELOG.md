@@ -1,5 +1,35 @@
 # Changelog
 
+## agent-claims v0.2.0 - 2026-12-26
+
+### Added
+
+- `who PATH...` shows the recorded claim on a file or a directory above it, whether that agent can be reached, and
+  whether the file is uncommitted. It never writes to the claims database.
+- `purpose TEXT` sets one line about the agent's task, and `purpose --clear` removes it. The session card asks for it,
+  and in Claude Code, Codex and Cursor an agent without one is reminded once, at its second prompt.
+- `ls --all` includes claims whose owner is gone.
+
+### Changed
+
+- `ls --agents` prints a table with session name, pane, agent, status, purpose, checkout, number of claims and address.
+  `--json` keeps its keys and adds `name`, `role`, `purpose` and `purposeUpdated`.
+- `ls` hides claims whose owner is confirmed gone. An owner that cannot be checked stays listed as `owner unknown`.
+
+### Fixed
+
+- An edit allowed because its check failed, for example on a Git timeout, is no longer silent: the script logs it and
+  tells Claude Code and Codex, as far as it can.
+- The session card names the agent that runs in the peer pane now, not the one an old record remembers.
+- Session start no longer overwrites a session context you typed yourself, unless it looks like `repo@branch`.
+- Both panes of a split show as active when both are working.
+- The updater hook works when the plugin path contains a space, and no longer imports Python files from the project
+  directory.
+
+### Removed
+
+- The `AGENT_CLAIMS_AUDIT` change audit, which also fired on the owner's own edits.
+
 ## agent-claims v0.1.0 - 2026-12-26
 
 ### Added

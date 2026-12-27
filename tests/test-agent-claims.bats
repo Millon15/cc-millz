@@ -3,6 +3,7 @@
 
 # The two-line scripts that hook files call; each one runs the agent-claims beside it.
 wrapper() {
+  # shellcheck disable=SC2016
   printf '#!/usr/bin/env bash\nexec "${0%%/*}/agent-claims" --hook "%s"\n' "$2" >"$BATS_TEST_TMPDIR/bin/$1"
   chmod +x "$BATS_TEST_TMPDIR/bin/$1"
 }
@@ -22,8 +23,8 @@ setup() {
   export LC_ALL=C
   mkdir -p "$BATS_TEST_TMPDIR/bin" "$AGTERM_LANES_STATE/pairs" "$AGTERM_TREE"
   ln -s "$BATS_TEST_DIRNAME/../plugins/agent-claims/scripts/agent-claims" "$BATS_TEST_TMPDIR/bin/agent-claims"
-  wrapper agent-claims-hook.sh '${1:-}'
-  wrapper agterm-card.sh '${1:-sessionStart}'
+  wrapper agent-claims-hook.sh "\${1:-}"
+  wrapper agterm-card.sh "\${1:-sessionStart}"
   claims="$BATS_TEST_TMPDIR/bin/agent-claims"
   hook="$BATS_TEST_TMPDIR/bin/agent-claims-hook.sh"
   card="$BATS_TEST_TMPDIR/bin/agterm-card.sh"
@@ -139,6 +140,8 @@ PY
 
 @test "the startup card names the exact pane token and an armed live peer" {
   printf '%s\n' '{"right":{"paneId":"pane-b","harness":"claude","sessionId":"peer","armedAt":1,"launcher":"SECRET"}}' >"$AGTERM_LANES_STATE/pairs/session-1.json"
+  jq '.result.tree.workspaces[0].sessions[0].context = ""' "$AGTERM_TREE/w1.json" >"$AGTERM_TREE/empty.json"
+  mv "$AGTERM_TREE/empty.json" "$AGTERM_TREE/w1.json"
   run agent_start thread-a
   [ "$status" -eq 0 ]
   card=$(jq -r '.hookSpecificOutput.additionalContext' <<<"$output")
@@ -318,7 +321,7 @@ PY
   [ "$status" -eq 0 ]
   jq -e '.hookSpecificOutput.additionalContext | contains("unread mail")' <<<"$output"
   [[ $output != *UNTRUSTED-PEER-TEXT* ]]
-  grep -F 'msg read --json --as session-1:pane-a' "$AGTERM_CALLS"
+  run ! grep -F 'msg read' "$AGTERM_CALLS"
   run ! grep -F -- --ack "$AGTERM_CALLS"
 }
 
@@ -385,17 +388,6 @@ PY
     jq -e '.[] | select(.pane == "pane-a") | .context == "working" and .claims[0].kind == "hold"'
 }
 
-@test "the opt-in audit flags an unattributed change and keeps the hold" {
-  export AGENT_CLAIMS_AUDIT=1
-  agent_start thread-a >/dev/null
-  "$claims" hold shared.txt
-  printf 'changed\n' >>shared.txt
-  codex_event stop shared.txt turn-1
-  codex_event stop shared.txt turn-2
-  [ "$(grep -c 'Changes are unattributed' "$AGTERM_CALLS")" -eq 1 ]
-  "$claims" ls --json | jq -e 'length == 1 and .[0].kind == "hold"'
-}
-
 @test "a second thread in a registered pane still checks other panes' claims" {
   "$claims" hold shared.txt
   export AGTERM_PANE_ID=pane-b
@@ -447,6 +439,7 @@ PY
 @test "a registered read-only turn clears an interrupted turn on its Stop in Codex and Cursor" {
   for harness in codex cursor; do
     export AGENT_HOOK_AGENT="$harness"
+    export AGENT_CLAIMS_DIR="$BATS_TEST_TMPDIR/store-$harness"
     agent_start thread-a >/dev/null
     codex_event preToolUse shared.txt interrupted
     if [[ $harness == codex ]]; then
@@ -508,4 +501,224 @@ with transactions(write=False) as db:
     assert root["generation"] != old_generation
     assert record["generation"] == root["generation"]
 PY
+}
+
+@test "a Git timeout allows the edit and logs only diagnostic metadata" {
+  cat >"$BATS_TEST_TMPDIR/bin/git" <<'STUB'
+#!/usr/bin/env bash
+sleep 2
+STUB
+  chmod +x "$BATS_TEST_TMPDIR/bin/git"
+  PATH="$BATS_TEST_TMPDIR/bin:$PATH" run codex_event preToolUse private-filename.txt first
+  [ "$status" -eq 0 ]
+  [[ $output != *'"deny"'* ]]
+  grep -F 'preToolUse git TimeoutExpired' "$AGENT_CLAIMS_DIR/errors.log"
+  run ! grep -F private-filename "$AGENT_CLAIMS_DIR/errors.log"
+}
+
+@test "the card uses the live peer harness over a stale pair record" {
+  printf '%s\n' '{"left":{"paneId":"pane-a","harness":"claude","armedAt":1}}' >"$AGTERM_LANES_STATE/pairs/session-1.json"
+  AGTERM_PANE_ID=pane-b run agent_start second
+  [ "$status" -eq 0 ]
+  [[ $output == *'session-1:pane-a (codex)'* ]]
+}
+
+@test "who tolerates an absent store and never migrates a legacy store" {
+  run "$claims" who shared.txt
+  [ "$status" -eq 0 ]
+  [[ $output == *unknown* ]]
+  [ ! -e "$AGENT_CLAIMS_DIR/claims.sqlite3" ]
+  mkdir -p dir
+  "$claims" hold shared.txt dir
+  db="$AGENT_CLAIMS_DIR/claims.sqlite3"
+  python3 - "$db" <<'PY'
+import sqlite3, sys
+with sqlite3.connect(sys.argv[1]) as db:
+    db.execute("DROP TABLE IF EXISTS purposes")
+    db.execute("UPDATE roots SET process=''")
+PY
+  cp "$db" "$BATS_TEST_TMPDIR/before"
+  run "$claims" who shared.txt dir/child.txt other.txt
+  [ "$status" -eq 0 ]
+  [[ ${lines[0]} == *exact* && ${lines[0]} == *pane-a* && ${lines[0]} == *uncommitted* ]]
+  [[ ${lines[1]} == *hint* && ${lines[1]} == *pane-a* ]]
+  [[ ${lines[2]} == *unknown* && ${lines[2]} != *pane-a* ]]
+  cmp "$db" "$BATS_TEST_TMPDIR/before"
+}
+
+@test "the second Claude root prompt reminds once without registering turns" {
+  export AGENT_HOOK_AGENT=claude
+  agent_start main >/dev/null
+  prompt='{"session_id":"main","hook_event_name":"UserPromptSubmit"}'
+  run "$hook" beforeSubmitPrompt <<<"$prompt"
+  [ -z "$output" ]
+  run "$hook" beforeSubmitPrompt <<<'{"session_id":"main","agent_id":"child"}'
+  [ -z "$output" ]
+  run "$hook" beforeSubmitPrompt <<<"$prompt"
+  jq -e '.hookSpecificOutput | .hookEventName == "UserPromptSubmit" and (.additionalContext | contains("purpose"))' <<<"$output"
+  run "$hook" beforeSubmitPrompt <<<"$prompt"
+  [ -z "$output" ]
+}
+
+@test "a split preserves both purposes and all JSON fields through a task change" {
+  agent_start first >/dev/null
+  "$claims" purpose "First task"
+  AGTERM_PANE_ID=pane-b "$claims" purpose "Second task"
+  "$claims" purpose "Updated"
+  "$claims" ls --agents --json | jq -e '
+    all(.[]; has("session") and has("pane") and has("agent") and has("status")
+      and has("context") and has("claims") and has("name") and has("role")
+      and has("purpose") and has("purposeUpdated"))
+    and any(.[]; .pane == "pane-a" and .purpose == "Updated" and (.purposeUpdated | type) == "number")
+    and any(.[]; .pane == "pane-b" and .purpose == "Second task")'
+  agent_start replacement >/dev/null
+  "$claims" ls --agents --json | jq -e '
+    any(.[]; .pane == "pane-a" and .purpose == null)
+    and any(.[]; .pane == "pane-b" and .purpose == "Second task")'
+}
+
+@test "purpose rejects controls and long lines, suppresses reminders and clears explicitly" {
+  agent_start main >/dev/null
+  printf -v long '%0121d' 0
+  for invalid in "$long" $'one\ntwo' $'one\ttwo'; do
+    run "$claims" purpose "$invalid"
+    [ "$status" -eq 2 ]
+  done
+  "$claims" purpose "Investigate"
+  for turn in first second third; do
+    run "$hook" beforeSubmitPrompt <<<"{\"session_id\":\"main\",\"turn_id\":\"$turn\"}"
+    [ -z "$output" ]
+  done
+  "$claims" purpose --clear
+  "$claims" ls --agents --json | jq -e 'any(.[]; .pane == "pane-a" and .purpose == null and .purposeUpdated == null)'
+}
+
+@test "who distinguishes a confirmed departure from an unreadable owner" {
+  "$claims" hold shared.txt
+  python3 - "$claims" <<'PY'
+import contextlib, io, runpy, sys
+from unittest.mock import patch
+
+script = sys.argv[1]
+module = runpy.run_path(script)
+for state in ("UNKNOWN", "DEPARTED"):
+    def invoke(*args):
+        output = io.StringIO()
+        with patch.object(sys, "argv", [script, *args]), contextlib.redirect_stdout(output):
+            assert module["main"]() == 0
+        return output.getvalue()
+    with patch.dict(module["main"].__globals__, process_state=lambda _: module["ProcessState"][state]):
+        assert ("shared.txt" in invoke("ls")) == (state == "UNKNOWN")
+        assert "shared.txt" in invoke("ls", "--all")
+        result = invoke("who", "shared.txt")
+        assert ("owner unknown" if state == "UNKNOWN" else "owner gone") in result, result
+PY
+}
+
+@test "who isolates paths in sibling worktrees" {
+  git -c user.name=Test -c user.email=test@example.test commit --allow-empty -qm initial
+  git worktree add -qb other "$BATS_TEST_TMPDIR/worktree"
+  "$claims" hold shared.txt
+  run "$claims" who "$BATS_TEST_TMPDIR/worktree/shared.txt"
+  [ "$status" -eq 0 ]
+  [[ $output == *unknown* && $output != *pane-a* ]]
+}
+
+@test "both active panes are listed without replacing a custom context" {
+  jq '.result.tree.workspaces[0].sessions[0] += {
+    name:"Fixture", status:"active",statusPane:"left",activePanes:["left","right"]
+  }' "$AGTERM_TREE/w1.json" >"$AGTERM_TREE/active.json"
+  mv "$AGTERM_TREE/active.json" "$AGTERM_TREE/w1.json"
+  agent_start first >/dev/null
+  run ! grep -F "session context" "$AGTERM_CALLS"
+  "$claims" ls --agents --json | jq -e '
+    [.[] | select(.name == "Fixture" and .status == "active") | .role] | unique == ["left","right"]'
+}
+
+@test "a failed claim check bounds the log and a retry acquires the claim" {
+  mkdir -p "$AGENT_CLAIMS_DIR"
+  printf '%065536d' 0 >"$AGENT_CLAIMS_DIR/errors.log"
+  AGTERMCTL=missing-test-command run codex_event preToolUse shared.txt first
+  [ "$status" -eq 0 ]
+  [[ $output == *"claim check failed"* ]]
+  [ "$(wc -c <"$AGENT_CLAIMS_DIR/errors.log")" -le 65536 ]
+  grep -F FileNotFoundError "$AGENT_CLAIMS_DIR/errors.log"
+  [ ! -e "$AGENT_CLAIMS_DIR/claims.sqlite3" ]
+  codex_event preToolUse shared.txt first
+  "$claims" ls --json | jq -e 'length == 1 and .[0].kind == "turn"'
+}
+
+@test "an unusable store names the command and database path" {
+  mkdir -p "$AGENT_CLAIMS_DIR/claims.sqlite3"
+  run "$claims" purpose "Task"
+  [ "$status" -eq 1 ]
+  [[ $output == *purpose* && $output == *"$AGENT_CLAIMS_DIR/claims.sqlite3"* ]]
+}
+
+@test "who reports a stored claim and clean path while agterm is down" {
+  git add shared.txt
+  git -c user.name=Test -c user.email=test@example.test commit -qm initial
+  "$claims" hold shared.txt
+  touch "$AGTERM_TREE/failure"
+  run "$claims" who shared.txt
+  [ "$status" -eq 0 ]
+  [[ $output == *exact* && $output == *"reachability unknown"* && $output == *clean* ]]
+}
+
+@test "a purpose alone makes a scratch pane visible in the table" {
+  jq '.result.tree.workspaces[0].sessions[0].surfaces[2].kind="scratch"' "$AGTERM_TREE/w1.json" >"$AGTERM_TREE/scratch.json"
+  mv "$AGTERM_TREE/scratch.json" "$AGTERM_TREE/w1.json"
+  AGTERM_PANE_ID=pane-c "$claims" purpose "Scratch review"
+  run "$claims" ls --agents
+  [ "$status" -eq 0 ]
+  [[ $output == *"Scratch review"* && $output == *"session-1:pane-c"* ]]
+}
+
+@test "idle is distinct from a status owned by the other pane" {
+  "$claims" ls --agents --json | jq -e 'all(.[]; .status == "idle")'
+  jq '.result.tree.workspaces[0].sessions[0] += {status:"blocked",statusPane:"left"}' \
+    "$AGTERM_TREE/w1.json" >"$AGTERM_TREE/blocked.json"
+  mv "$AGTERM_TREE/blocked.json" "$AGTERM_TREE/w1.json"
+  "$claims" ls --agents --json | jq -e '
+    any(.[]; .role == "left" and .status == "blocked")
+    and any(.[]; .role == "right" and .status == "unknown")'
+}
+
+@test "startup refreshes a repo context from another checkout" {
+  jq '.result.tree.workspaces[0].sessions[0].context="otherrepo@feature/x"' \
+    "$AGTERM_TREE/w1.json" >"$AGTERM_TREE/old.json"
+  mv "$AGTERM_TREE/old.json" "$AGTERM_TREE/w1.json"
+  agent_start first >/dev/null
+  grep -F 'session context repo@claim-test' "$AGTERM_CALLS"
+}
+
+@test "Git discovery refuses implicit bare repositories and permits nested checkouts" {
+  git init -q --bare embedded.git
+  git init -qb nested nested
+  printf 'nested\n' >nested/shared.txt
+  run "$claims" who embedded.git/HEAD nested/shared.txt
+  [ "$status" -eq 0 ]
+  [[ ${lines[0]} == *"git status unavailable"* ]]
+  [[ ${lines[1]} == *uncommitted* ]]
+}
+
+@test "every Git query disables implicit bare discovery and filesystem monitors" {
+  export REAL_GIT
+  REAL_GIT=$(command -v git)
+  cat >"$BATS_TEST_TMPDIR/bin/git" <<'STUB'
+#!/usr/bin/env bash
+if [[ $1 != -c || $2 != safe.bareRepository=explicit || $3 != -c || $4 != core.fsmonitor=false ]]; then
+  touch "$BATS_TEST_TMPDIR/unguarded"
+  exit 1
+fi
+exec "$REAL_GIT" "$@"
+STUB
+  chmod +x "$BATS_TEST_TMPDIR/bin/git"
+  export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
+  agent_start main >/dev/null
+  "$claims" hold shared.txt
+  run "$claims" who shared.txt
+  [ "$status" -eq 0 ]
+  [[ $output == *exact* && $output == *uncommitted* ]]
+  [ ! -e "$BATS_TEST_TMPDIR/unguarded" ]
 }

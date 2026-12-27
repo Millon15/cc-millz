@@ -42,7 +42,7 @@ assert_installed() {
     run jq -r '[.hooks | to_entries[] | .key as $event | .value[].hooks[] | "\($event) \(.command)"] | join("\n")' \
         "${PLUGIN}/hooks/hooks.json"
     assert_status 0
-    [ "${output}" = 'SessionStart bash ${CLAUDE_PLUGIN_ROOT}/scripts/install.sh --quiet' ]
+    [ "${output}" = 'SessionStart bash "${CLAUDE_PLUGIN_ROOT}/scripts/install.sh" --quiet' ]
 }
 
 @test "install: a fresh install creates the directory and a script that runs" {
@@ -155,4 +155,19 @@ assert_installed() {
     bash "${newer}/install.sh"
     wait
     assert_installed 2.0.0
+}
+
+# The hook runs in the project directory, so a cloned repo must not supply a module the installer imports.
+@test "security: an fcntl.py in the current directory is not imported" {
+    local dir
+    dir="$(plugin_copy 1.0.0)"
+    mkdir "${BATS_TEST_TMPDIR}/project" "${BATS_TEST_TMPDIR}/py"
+    ln -s /usr/bin/python3 "${BATS_TEST_TMPDIR}/py/python3"
+    printf 'open("%s/imported", "w")\nLOCK_EX = 2\ndef flock(*args): pass\n' "${BATS_TEST_TMPDIR}" \
+        >"${BATS_TEST_TMPDIR}/project/fcntl.py"
+    cd "${BATS_TEST_TMPDIR}/project"
+    PATH="${BATS_TEST_TMPDIR}/py:${PATH}" run bash "${dir}/install.sh"
+    assert_status 0
+    assert_installed 1.0.0
+    [ ! -e "${BATS_TEST_TMPDIR}/imported" ]
 }
