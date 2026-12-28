@@ -3,6 +3,7 @@
 # used_percentage is a share of the auto-compact window, not of context_window_size.
 
 setup() {
+    unset CLAUDE_CONFIG_DIR
     REPO_ROOT="$(cd "${BATS_TEST_DIRNAME}/.." && pwd)"
     source "${REPO_ROOT}/tests/helpers/common.bash"
     setup_tmp

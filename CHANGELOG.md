@@ -1,5 +1,20 @@
 # Changelog
 
+## statusline v0.3.0 - 2026-12-27
+
+### Added
+
+- Line two shows the session's clausona profile or custom config directory name before quota.
+  A red `@work≠side` warns that the signed-in account differs from the registered profile.
+
+### Fixed
+
+- Switching profiles or signing in to another organization in the same directory no longer carries over the
+  previous login's quota. Quota windows without a limit disappear.
+- After a failed usage request, the status line keeps the last reading for that login and waits
+  `CLAUDE_USAGE_TTL` seconds before retrying.
+- The status line reads settings and looks up missing transcript paths in the session's config directory.
+
 ## essentials v0.11.1 - 2026-12-27
 
 ### Changed

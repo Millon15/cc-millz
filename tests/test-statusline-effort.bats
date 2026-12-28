@@ -3,6 +3,7 @@
 # sends on stdin wins, settings.json is the fallback for builds that send none.
 
 setup() {
+    unset CLAUDE_CONFIG_DIR
     REPO_ROOT="$(cd "${BATS_TEST_DIRNAME}/.." && pwd)"
     source "${REPO_ROOT}/tests/helpers/common.bash"
     setup_tmp

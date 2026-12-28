@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Claude Code status line — robbyrussell palette, two lines.
 #   L1  {dir} ❯ {branch} ✗{N} ❯ [{model} {window} {effort}] ❯ {tokens}·{pct}
-#   L2  5h:{pct}·{reset} ❯ wk:{pct}·{reset} ❯ {model}:{pct} | … ❯ {spend} ❯ ${session}
+#   L2  @{account} ❯ 5h:{pct}·{reset} ❯ wk:{pct}·{reset} ❯ {model}:{pct} | … ❯ {spend} ❯ ${session}
 # Quota numbers come from Anthropic OAuth /api/oauth/usage, cached to TMPDIR.
 # Colors stay as literal escapes until the final printf '%b'.
 
@@ -25,7 +25,12 @@ readonly SEP='\e[38;5;240m ❯ \e[0m'
 # Unit separator: a whitespace IFS would collapse consecutive empty fields
 readonly FS=$'\x1f'
 
-readonly USAGE_CACHE="${TMPDIR:-/tmp}/claude-usage-${USER}.json"
+# Everything about the signed-in account follows the session's own config dir.
+# Unset and an explicit ~/.claude are different logins to Claude Code.
+readonly CUSTOM_CONFIG_DIR="${CLAUDE_CONFIG_DIR:-}"
+readonly CONFIG_DIR="${CUSTOM_CONFIG_DIR:-$HOME/.claude}"
+readonly ACCOUNT_STATE_FILE="${CUSTOM_CONFIG_DIR:-$HOME}/.claude.json"
+readonly CLAUSONA_REGISTRY="$HOME/.clausona/profiles.json"
 readonly USAGE_TTL="${CLAUDE_USAGE_TTL:-45}"
 readonly USAGE_URL='https://api.anthropic.com/api/oauth/usage'
 
@@ -48,6 +53,10 @@ readonly PROTECTED_BRANCHES=' master main release '
 readonly CAUTION_BRANCHES=' stage staging '
 readonly DIRTY_TTL="${CLAUDE_DIRTY_TTL:-60}"
 readonly MAX_TICKET_GROUPS=2
+
+readable_or_null() {
+	if [ -f "$1" ]; then printf '%s' "$1"; else printf '/dev/null'; fi
+}
 
 # --- Quota cache -------------------------------------------------------------
 
@@ -75,19 +84,44 @@ usage_cache_is_fresh() {
 	[ $((NOW - USAGE_CACHE_MTIME)) -lt "$USAGE_TTL" ]
 }
 
+sha256_hex() {
+	if command -v shasum >/dev/null 2>&1; then shasum -a 256; else sha256sum; fi
+}
+
+# Claude Code hashes the exact CLAUDE_CONFIG_DIR string, trailing slash included
+keychain_service() {
+	local digest
+	[ -z "$CUSTOM_CONFIG_DIR" ] && {
+		printf 'Claude Code-credentials'
+		return 0
+	}
+	digest=$(printf '%s' "$CUSTOM_CONFIG_DIR" | sha256_hex)
+	printf 'Claude Code-credentials-%s' "${digest:0:8}"
+}
+
 oauth_token() {
 	local cred=""
 	command -v security >/dev/null 2>&1 &&
-		cred=$(security find-generic-password -s "Claude Code-credentials" -a "$USER" -w 2>/dev/null)
-	[ -z "$cred" ] && [ -f "$HOME/.claude/.credentials.json" ] && cred=$(cat "$HOME/.claude/.credentials.json")
+		cred=$(security find-generic-password -s "$(keychain_service)" -a "$USER" -w 2>/dev/null)
+	[ -z "$cred" ] && [ -f "$CONFIG_DIR/.credentials.json" ] && cred=$(cat "$CONFIG_DIR/.credentials.json")
 	printf '%s' "$cred" | jq -r '.claudeAiOauth.accessToken // empty' 2>/dev/null
+}
+
+# Every session of an account shares this mark: retrying a 429 on each render
+# is what keeps the account rate-limited
+usage_read_failed_recently() {
+	[ $((NOW - $(file_mtime "${USAGE_CACHE}.failed"))) -lt "$USAGE_TTL" ]
 }
 
 refresh_usage_cache() {
 	usage_cache_is_fresh && return 0
+	usage_read_failed_recently && return 0
 	local token response
 	token=$(oauth_token)
-	[ -z "$token" ] && return 0
+	[ -z "$token" ] && {
+		rm -f "$USAGE_CACHE" 2>/dev/null
+		return 0
+	}
 	response="${USAGE_CACHE}.tmp"
 	if curl -fsS --max-time 3 \
 		-H "Authorization: Bearer $token" \
@@ -96,6 +130,7 @@ refresh_usage_cache() {
 		mv "$response" "$USAGE_CACHE"
 	else
 		rm -f "$response" 2>/dev/null
+		: >"${USAGE_CACHE}.failed"
 	fi
 	return 0
 }
@@ -107,12 +142,13 @@ read_quota_fields() {
 		# parseable; normalising here keeps two `date` forks out of every render.
 		def epoch: . // "" | sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z")
 			| (try fromdateiso8601 catch 0);
+		def share: if . == null then "" else floor end;
 		(.limits // []) as $limits |
 		[
-			(.five_hour.utilization // 0 | floor),
+			(.five_hour.utilization | share),
 			(.five_hour.resets_at | epoch),
 			([$limits[] | select(.group == "session") | .severity] | first // "normal"),
-			(.seven_day.utilization // 0 | floor),
+			(.seven_day.utilization | share),
 			(.seven_day.resets_at | epoch),
 			([$limits[] | select(.kind == "weekly_all") | .severity] | first // "normal"),
 			([$limits[] | select(.kind == "weekly_scoped")
@@ -528,7 +564,7 @@ transcript_file() {
 		return 0
 	}
 	[ -z "$session" ] && return 0
-	local candidate="$HOME/.claude/projects/${dir//\//-}/${session}.jsonl"
+	local candidate="$CONFIG_DIR/projects/${dir//\//-}/${session}.jsonl"
 	[ -f "$candidate" ] && printf '%s' "$candidate"
 }
 
@@ -733,6 +769,50 @@ session_cost_segment() {
 	printf '%s$%.2f%s' "$GREEN" "$cost" "$RESET"
 }
 
+# --- Account -----------------------------------------------------------------
+
+# "<clausona profile><FS><who is really signed in>"; the second field is empty
+# unless the login contradicts the registry. An unknown org never contradicts.
+clausona_account() {
+	[ -f "$CLAUSONA_REGISTRY" ] || return 0
+	jq -nr --arg sep "$FS" --arg dir "$CONFIG_DIR" \
+		--slurpfile registry "$CLAUSONA_REGISTRY" \
+		--slurpfile state "$(readable_or_null "$ACCOUNT_STATE_FILE")" '
+		def folded: . // "" | gsub("^\\s+|\\s+$"; "") | ascii_downcase;
+		def bare: . // "" | sub("/+$"; "");
+		[$registry[0].profiles // {} | to_entries[] | select(.key | startswith("claude:")) | {
+			name: (.key | ltrimstr("claude:")),
+			dir: (.value.configDir | bare),
+			email: (.value.email | folded),
+			org: (.value.orgName | folded)
+		}] as $profiles |
+		($state[0].oauthAccount // {} | {email: (.emailAddress | folded), org: (.organizationName | folded)}) as $login |
+		($profiles | map(select(.dir == ($dir | bare))) | first // empty) as $own |
+		($profiles | map(select(.email == $login.email and .org == $login.org and .org != ""))) as $same |
+		def differs(field): $own[field] != "" and $login[field] != "" and $own[field] != $login[field];
+		[
+			$own.name,
+			(if (differs("email") or differs("org")) | not then ""
+				elif ($same | length) == 1 then $same[0].name
+				else $login.email | split("@")[0] end)
+		] | join($sep)' 2>/dev/null
+}
+
+account_segment() {
+	local profile="" actual=""
+	IFS="$FS" read -r profile actual <<<"$(clausona_account)"
+	[ -n "$actual" ] && {
+		printf '%s@%s≠%s%s' "$RED" "$profile" "$actual" "$RESET"
+		return 0
+	}
+	[ -z "$profile" ] && [ -n "$CUSTOM_CONFIG_DIR" ] && {
+		profile="${CUSTOM_CONFIG_DIR%/}"
+		profile="${profile##*/}"
+		profile="${profile#.claude-}"
+	}
+	[ -n "$profile" ] && printf '%s@%s%s' "$GREY" "$profile" "$RESET"
+}
+
 # --- Context share ------------------------------------------------------------
 # A resumed or forked session reports its share of the MODEL window until its first
 # reply, then of the auto-compact window. Until that reply, use the remembered scale.
@@ -790,11 +870,17 @@ context_share() {
 
 IFS= read -r -d '' input || true
 
-settings_file="$HOME/.claude/settings.json"
-[ -f "$settings_file" ] || settings_file=/dev/null
-
-IFS="$FS" read -r cwd project_dir transcript_path session_id model_raw used_tokens used_pct ctx_size output_style effort session_cost <<<"$(
-	printf '%s' "$input" | jq -r --arg sep "$FS" --slurpfile settings "$settings_file" '[
+IFS="$FS" read -r cwd project_dir transcript_path session_id model_raw used_tokens used_pct ctx_size output_style effort session_cost login_key <<<"$(
+	printf '%s' "$input" | jq -r --arg sep "$FS" --arg dir "$CUSTOM_CONFIG_DIR" \
+		--slurpfile settings "$(readable_or_null "$CONFIG_DIR/settings.json")" \
+		--rawfile state "$(readable_or_null "$ACCOUNT_STATE_FILE")" '
+		# One key per config dir AND signed-in account: a re-login in the same dir
+		# must not inherit the previous account numbers. A torn state file is no login.
+		def login_key: ($state | fromjson? // {} | .oauthAccount // {}) as $login |
+			[$login.accountUuid // $login.emailAddress // "", $login.organizationUuid // $login.organizationName // ""] as $ids |
+			(if $dir == "" then "" else "-" + ($dir | @uri) end) +
+			(if $ids == ["", ""] then "" else "+" + ($ids | map(@uri) | join("+")) end);
+		[
 		(.cwd // .workspace.current_dir // ""),
 		(.workspace.project_dir // .cwd // ""),
 		(.transcript_path // ""),
@@ -806,9 +892,12 @@ IFS="$FS" read -r cwd project_dir transcript_path session_id model_raw used_toke
 		(.context_window.context_window_size // ""),
 		(.output_style.name // "default"),
 		(.effort.level // $settings[0].effortLevel // ""),
-		(.cost.total_cost_usd // "")
+		(.cost.total_cost_usd // ""),
+		login_key
 	] | map(tostring) | join($sep)'
 )"
+
+USAGE_CACHE="${TMPDIR:-/tmp}/claude-usage-${USER}${login_key}.json"
 
 [ -n "$used_tokens" ] || [ -z "$used_pct" ] &&
 	used_pct=$(context_share "$session_id" "$model_raw" "$used_tokens" "$used_pct" "$ctx_size")
@@ -854,7 +943,7 @@ transcript_size=0
 [ -n "$transcript" ] && transcript_size=$(stat_values '%z' '%s' "$transcript")
 
 line_cache="${TMPDIR:-/tmp}/claude-statusline-line-${USER}-${session_id:-none}.txt"
-fingerprint="${cwd}|${used_tokens}|${used_pct}|${model_raw}|${effort}|${output_style}|${session_cost}|${transcript_size:-0}|${DIRTY_CACHE_MTIME}|${USAGE_CACHE_MTIME}|${git_signature}"
+fingerprint="${login_key}|${cwd}|${used_tokens}|${used_pct}|${model_raw}|${effort}|${output_style}|${session_cost}|${transcript_size:-0}|${DIRTY_CACHE_MTIME}|${USAGE_CACHE_MTIME}|${git_signature}"
 
 usage_cache_is_fresh &&
 	[ $((NOW - DIRTY_CACHE_MTIME)) -lt "$DIRTY_TTL" ] 2>/dev/null &&
@@ -885,6 +974,7 @@ line1=$(join_segments \
 
 line2=$(join_segments \
 	"$(context_load_segment "$transcript" "$transcript_size")" \
+	"$(account_segment)" \
 	"$(window_segment "5h" "$block_pct" "$block_reset" "$block_severity")" \
 	"$(window_segment "wk" "$week_pct" "$week_reset" "$week_severity")" \
 	"$(scoped_segment "$scoped")" \

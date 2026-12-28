@@ -6,7 +6,7 @@ Two-line Claude Code status line. Self-installs into `~/.claude/settings.json` o
 
 ```
 acme ❯ cd:PROJ-412 ❯ sd:PROJ-380(api·worker·admin) ❯ [Opus 5 1M High] ❯ 340k·34%
-sk:2·3.7k mcp:1(8)·2.2k ❯ 5h:4%·57m ❯ wk:28%·1d17h ❯ fable:22% ❯ €44/20 ❯ $1.23 ❯ b4f0635c-…
+sk:2·3.7k mcp:1(8)·2.2k ❯ @work ❯ 5h:4%·57m ❯ wk:28%·1d17h ❯ fable:22% ❯ €44/20 ❯ $1.23 ❯ b4f0635c-…
 ```
 
 ## Segments
@@ -21,11 +21,24 @@ sk:2·3.7k mcp:1(8)·2.2k ❯ 5h:4%·57m ❯ wk:28%·1d17h ❯ fable:22% ❯ €
 | `340k·34%` | context tokens used and the share of the auto-compact window; after a resume or fork, the remembered share until the first reply |
 | `sk:2·3.7k` | skills loaded this session and their measured token weight |
 | `mcp:1(8)·2.2k` | MCP servers exercised, tool schemas fetched, estimated weight |
-| `5h:4%·57m` `wk:28%·1d17h` | rolling quota windows with time to reset |
+| `@work` | session profile or custom config directory name |
+| `5h:4%·57m` `wk:28%·1d17h` | rolling quota windows with time to reset, shown only when the API reports each window |
 | `fable:22%` | per-model weekly caps |
 | `€44/20` | extra-usage spend against its cap, in its own currency |
 | `$1.23` | session cost |
 | `b4f0635c-…` | session id |
+
+## Account
+
+The status line matches the session's config directory to a `claude:` entry in
+`~/.clausona/profiles.json`. Without a match, a directory like `.claude-work` gives
+`@work`. The default login has no label without a matching profile.
+
+A red `@work≠side` means the work profile is signed in as side. The status line
+compares email addresses and, when both are available, organization names.
+It ignores case and surrounding whitespace. If the signed-in email and organization
+do not identify exactly one profile, the warning shows the part before `@` in the
+email address. Missing account state leaves the profile label dim.
 
 ## Colors
 
@@ -38,6 +51,7 @@ One rule per meaning:
 | Feature branch | blue |
 | Conflicts, tracked edits, in-progress operation | red |
 | Untracked, unpushed, no upstream | yellow |
+| Account label | dim grey by default, red when the login differs from the registered profile |
 | Ladders (context tokens, quota %) | grey → light grey → yellow → red, same steps for both |
 | Chrome (separators, parens, session id) | dim grey; every `·` sits one shade below its own segment |
 
@@ -56,7 +70,8 @@ No file means no `sd:` segment, which is the right default outside a monorepo.
 
 | Variable | Default | Effect |
 | --- | --- | --- |
-| `CLAUDE_USAGE_TTL` | 45 | seconds before quota is refetched |
+| `CLAUDE_CONFIG_DIR` | unset | selects credentials, account state, settings, transcript fallback and usage cache |
+| `CLAUDE_USAGE_TTL` | 45 | seconds to cache quota after success or wait before retrying a failed request |
 | `CLAUDE_DIRTY_TTL` | 60 | seconds before repos are rescanned |
 | `CLAUDE_MCP_TOKENS_PER_TOOL` | 280 | tokens assumed per MCP tool schema |
 | `STATUSLINE_REPOS_FILE` | — | explicit path to the nested-repo list |
@@ -70,10 +85,16 @@ bump. Any previous `statusLine` is saved once to
 
 ## Requirements
 
-`bash`, `jq`, `git`, `awk`. Quota, spend and per-model caps come from the
-Anthropic OAuth usage API, read with the credentials Claude Code already stores
-(macOS Keychain, or `~/.claude/.credentials.json`). Without them those segments
-simply do not render.
+`bash`, `jq`, `git`, `awk`. Quota, spend and per-model caps require `curl` and
+Claude Code credentials in the macOS Keychain or the config directory's
+`.credentials.json`. A custom directory never borrows the default Keychain login.
+If a refresh finds no credentials, the status line drops cached usage.
+
+With `CLAUDE_CONFIG_DIR` unset, Claude Code uses the default Keychain service and
+`~/.claude.json`. Setting the variable even to `$HOME/.claude` selects
+`$CLAUDE_CONFIG_DIR/.claude.json` and a Keychain service derived from the exact
+path using `shasum` or `sha256sum`. A trailing slash changes the service and
+usage cache but still matches the same clausona profile.
 
 ## Costs
 
@@ -83,9 +104,14 @@ simply do not render.
 | Changed render | ~101 ms | 11 |
 | Repo rescan (≤ once per `CLAUDE_DIRTY_TTL`) | ~194 ms | — |
 
-Three caches, each keyed so a hit can never be staler than the layer beneath it:
+The status line caches four kinds of data:
 
-- **Rendered line** — fingerprint of the payload, every `.git/HEAD`, the
+- **Usage** is cached per user, config directory, account and organization. The status line
+  reads account and organization IDs from Claude Code's account state and falls back to
+  email and organization name. Switching logins in the same directory selects the new
+  login's cache immediately. After a failed request, sessions sharing that cache keep
+  showing the last successful reading, if any, and wait `CLAUDE_USAGE_TTL` seconds before retrying.
+- **Rendered line** uses a fingerprint of the same login details, payload, every `.git/HEAD`, the
   transcript size and both cache mtimes. Only consulted while the repo and quota
   caches are themselves live, so it cannot mask a due refresh.
 - **Repo state** — keyed on the concatenated `.git/HEAD` values, so a checkout
