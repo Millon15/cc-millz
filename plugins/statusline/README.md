@@ -40,6 +40,10 @@ It ignores case and surrounding whitespace. If the signed-in email and organizat
 do not identify exactly one profile, the warning shows the part before `@` in the
 email address. Missing account state leaves the profile label dim.
 
+If the registry or account state is damaged or half-written, the status line keeps the
+last account it read for that config directory. A readable registry without the profile
+removes the label.
+
 ## Colors
 
 One rule per meaning:
@@ -88,7 +92,7 @@ bump. Any previous `statusLine` is saved once to
 `bash`, `jq`, `git`, `awk`. Quota, spend and per-model caps require `curl` and
 Claude Code credentials in the macOS Keychain or the config directory's
 `.credentials.json`. A custom directory never borrows the default Keychain login.
-If a refresh finds no credentials, the status line drops cached usage.
+If a refresh finds no credentials, the status line drops cached usage on the next render.
 
 With `CLAUDE_CONFIG_DIR` unset, Claude Code uses the default Keychain service and
 `~/.claude.json`. Setting the variable even to `$HOME/.claude` selects
@@ -102,7 +106,15 @@ usage cache but still matches the same clausona profile.
 | --- | --- | --- |
 | Unchanged render (line cache hit) | ~41 ms | 5 |
 | Changed render | ~101 ms | 11 |
-| Repo rescan (≤ once per `CLAUDE_DIRTY_TTL`) | ~194 ms | — |
+| Render that starts a repo rescan (≤ once per `CLAUDE_DIRTY_TTL`) | ~106 ms | — |
+
+Claude Code cancels a render when a newer one starts, so slow work runs in a background
+process that outlives the render. One refresh runs at a time per cache. A quota refresh is
+stopped after 10 seconds, a repo or transcript scan after 30. A lock left by a killed
+process expires 5 seconds after that limit. While the account state is unreadable, no quota
+refresh starts, so one login's cache never receives another's numbers. The render shows the
+previous value until the new one lands. With no previous value, the render that started the
+refresh waits up to half a second for it.
 
 The status line caches four kinds of data:
 
@@ -111,14 +123,14 @@ The status line caches four kinds of data:
   email and organization name. Switching logins in the same directory selects the new
   login's cache immediately. After a failed request, sessions sharing that cache keep
   showing the last successful reading, if any, and wait `CLAUDE_USAGE_TTL` seconds before retrying.
-- **Rendered line** uses a fingerprint of the same login details, payload, every `.git/HEAD`, the
-  transcript size and both cache mtimes. Only consulted while the repo and quota
-  caches are themselves live, so it cannot mask a due refresh.
+- **Rendered line** uses a fingerprint of the same login details, the clausona registry,
+  the payload, every `.git/HEAD`, the transcript size and both cache mtimes. Only consulted
+  while the repo and quota caches are themselves live, so it cannot mask a due refresh.
 - **Repo state** — keyed on the concatenated `.git/HEAD` values, so a checkout
   invalidates instantly while file counts age out on the TTL. Repos are scanned
   concurrently.
 - **Transcript facts** — a byte offset; only bytes appended since the last
-  render are parsed.
+  render are parsed. More than 2 MB of new transcript is parsed in the background.
 
 ---
 

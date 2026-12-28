@@ -95,3 +95,49 @@ readonly NO_USAGE='{"context_window_size": 1000000, "current_usage": null, "used
     run render_line1 "$(usage 450000 45)" fork
     [[ "$output" == *"450k·45%" ]]
 }
+
+await_refreshes() {
+    local tries=200
+    while compgen -G "${TMP}/*.lock" >/dev/null; do
+        tries=$((tries - 1))
+        [ "${tries}" -gt 0 ]
+        sleep 0.05
+    done
+}
+
+@test "large transcript: its background scan replaces the line cached without skills" {
+    export CLAUDE_USAGE_TTL=300
+    mkdir -p "${HOME}/.git"
+    echo 'ref: refs/heads/main' >"${HOME}/.git/HEAD"
+    echo '{}' >"${TMP}/claude-usage-${USER}.json"
+    stub git 'exit 1'
+    transcript="${TMP}/big.jsonl"
+    payload=$(jq -nc --arg cwd "${HOME}" --arg file "${transcript}" \
+        '{cwd: $cwd, session_id: "big", transcript_path: $file, model: {display_name: "Opus"}}')
+    bash "${SCRIPT}" <<<"${payload}" >/dev/null
+    await_refreshes
+
+    jq -nc 'range(9000) | {type: "assistant", message: {content: [{type: "text", text: ("x" * 300)}]}}' >"${transcript}"
+    jq -nc '{type: "assistant", message: {content: [{type: "tool_use", name: "Skill", input: {skill: "demo"}}]}}' >>"${transcript}"
+    bash "${SCRIPT}" <<<"${payload}" >"${TMP}/first"
+    run grep -q 'sk:1' "${TMP}/first"
+    [ "${status}" -eq 1 ]
+    await_refreshes
+    bash "${SCRIPT}" <<<"${payload}" >"${TMP}/second"
+    grep -q 'sk:1' "${TMP}/second"
+}
+
+@test "a damaged transcript offset is rescanned from the start" {
+    transcript="${TMP}/log.jsonl"
+    jq -nc '{type: "assistant", message: {content: [{type: "tool_use", name: "Skill", input: {skill: "demo"}}]}}' >"${transcript}"
+    payload=$(jq -nc --arg cwd "${TMP}" --arg file "${transcript}" \
+        '{cwd: $cwd, session_id: "log", transcript_path: $file, model: {display_name: "Opus"}}')
+    for offset in '1+' 08 99999999999999999999 999999; do
+        printf '%s\n' "${offset}" >"${TMP}/claude-ctxload-v3-${USER}-log.jsonl.txt"
+        run bash "${SCRIPT}" <<<"${payload}"
+        [ "${status}" -eq 0 ]
+        grep -q 'sk:1' <<<"${output}"
+        run grep -q 'error' <<<"${output}"
+        [ "${status}" -eq 1 ]
+    done
+}

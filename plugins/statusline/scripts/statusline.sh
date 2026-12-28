@@ -45,6 +45,7 @@ DIRTY_CACHE_MTIME=0
 # skill weight is measured from SKILL.md on disk.
 readonly MCP_TOKENS_PER_TOOL="${CLAUDE_MCP_TOKENS_PER_TOOL:-280}"
 readonly BYTES_PER_TOKEN=4
+readonly INLINE_SCAN_BYTES=2000000
 readonly TAB=$'\t'
 
 readonly TRUNK_BRANCHES=' master main stage staging release '
@@ -55,7 +56,98 @@ readonly DIRTY_TTL="${CLAUDE_DIRTY_TTL:-60}"
 readonly MAX_TICKET_GROUPS=2
 
 readable_or_null() {
-	if [ -f "$1" ]; then printf '%s' "$1"; else printf '/dev/null'; fi
+	if [ -f "$1" ] && [ -r "$1" ]; then printf '%s' "$1"; else printf '/dev/null'; fi
+}
+
+# jq source: a torn or empty JSON file reads as null instead of failing the program
+readonly JQ_PARSED='def parsed: [try fromjson catch null] | first | if type == "object" then . else null end;'
+
+path_key() {
+	local key="${1//%/%25}"
+	printf '%s' "${key//\//%2F}"
+}
+
+remember() {
+	local file="$1" value="$2" known=""
+	[ -f "$file" ] && IFS= read -r known <"$file"
+	[ "$known" = "$value" ] && return 0
+	printf '%s\n' "$value" >"${file}.tmp.$$" && mv "${file}.tmp.$$" "$file"
+}
+
+recall() {
+	local value=""
+	[ -f "$1" ] && IFS= read -r value <"$1"
+	printf '%s' "$value"
+}
+
+# --- Background refresh ------------------------------------------------------
+# Claude Code kills a render as soon as a newer one starts. Slow work therefore
+# runs outside the render, or it would be killed and restarted forever.
+
+readonly LOCK_GRACE=5
+AWAITED_LOCKS=()
+
+# A lock is a directory holding one entry named after its owner. An expired lock
+# passes to whoever creates "<entry seen before the age check>.next". Only `mkdir`
+# decides: on macOS several racing removals or renames of one entry can succeed.
+# Sets LOCK_OWNER.
+take_lock() {
+	local lock="$1" limit="$2" entries seen
+	LOCK_OWNER="$$.$RANDOM"
+	mkdir "$lock" 2>/dev/null && {
+		mkdir "$lock/$LOCK_OWNER" 2>/dev/null
+		return
+	}
+	entries=("$lock"/*)
+	seen="${entries[${#entries[@]} - 1]##*/}"
+	[ $((NOW - $(file_mtime "$lock"))) -gt $((limit + LOCK_GRACE)) ] || return 1
+	[ "$seen" = '*' ] && seen=empty
+	LOCK_OWNER="${seen}.next"
+	mkdir "$lock/$LOCK_OWNER" 2>/dev/null || return 1
+	rmdir "$lock/$seen" 2>/dev/null
+	return 0
+}
+
+release_lock() {
+	rmdir "$1/$2" && rmdir "$1"
+}
+
+# Job control gives the job its own process group, so the guard kills its children too
+run_guarded() {
+	local lock="$1" owner="$2" limit="$3" job guard
+	shift 3
+	set -m
+	"$@" &
+	job=$!
+	{ sleep "$limit" && kill -9 -- "-$job"; } &
+	guard=$!
+	wait "$job"
+	kill -- "-$guard"
+	release_lock "$lock" "$owner"
+}
+
+# start_refresh <cache file> <seconds allowed> <command...>; fails when one already runs
+start_refresh() {
+	local lock="${1}.lock" limit="$2"
+	shift 2
+	take_lock "$lock" "$limit" || return 1
+	(
+		set -m
+		run_guarded "$lock" "$LOCK_OWNER" "$limit" "$@" &
+	) </dev/null >/dev/null 2>&1 3>&-
+}
+
+await_first_results() {
+	local ticks=10 lock busy
+	while [ "$ticks" -gt 0 ]; do
+		busy=0
+		for lock in ${AWAITED_LOCKS[@]+"${AWAITED_LOCKS[@]}"}; do
+			[ -d "$lock" ] && busy=1
+		done
+		[ "$busy" = 0 ] && return 0
+		sleep 0.05
+		ticks=$((ticks - 1))
+	done
 }
 
 # --- Quota cache -------------------------------------------------------------
@@ -108,31 +200,39 @@ oauth_token() {
 }
 
 # Every session of an account shares this mark: retrying a 429 on each render
-# is what keeps the account rate-limited
-usage_read_failed_recently() {
+# is what keeps the account rate-limited. Written before the request, so a
+# killed attempt counts too.
+usage_tried_recently() {
 	[ $((NOW - $(file_mtime "${USAGE_CACHE}.failed"))) -lt "$USAGE_TTL" ]
 }
 
-refresh_usage_cache() {
+fetch_usage() {
+	local token response="${USAGE_CACHE}.tmp.$$"
+	USAGE_CACHE_MTIME=$(file_mtime "$USAGE_CACHE")
 	usage_cache_is_fresh && return 0
-	usage_read_failed_recently && return 0
-	local token response
+	usage_tried_recently && return 0
+	: >"${USAGE_CACHE}.failed"
 	token=$(oauth_token)
 	[ -z "$token" ] && {
-		rm -f "$USAGE_CACHE" 2>/dev/null
+		rm -f "$USAGE_CACHE"
 		return 0
 	}
-	response="${USAGE_CACHE}.tmp"
 	if curl -fsS --max-time 3 \
 		-H "Authorization: Bearer $token" \
 		-H "anthropic-beta: oauth-2025-04-20" \
-		"$USAGE_URL" -o "$response" 2>/dev/null; then
-		mv "$response" "$USAGE_CACHE"
-	else
-		rm -f "$response" 2>/dev/null
-		: >"${USAGE_CACHE}.failed"
+		"$USAGE_URL" -o "$response" && jq -e 'type == "object"' "$response"; then
+		mv "$response" "$USAGE_CACHE" && rm -f "${USAGE_CACHE}.failed"
+		return 0
 	fi
-	return 0
+	rm -f "$response"
+}
+
+refresh_usage_cache() {
+	[ "$LOGIN_KNOWN" = 1 ] || return 0
+	usage_cache_is_fresh && return 0
+	usage_tried_recently && return 0
+	start_refresh "$USAGE_CACHE" 10 fetch_usage || return 0
+	[ -f "$USAGE_CACHE" ] || AWAITED_LOCKS+=("${USAGE_CACHE}.lock")
 }
 
 read_quota_fields() {
@@ -360,8 +460,11 @@ count_dirty() {
 	printf '%s\t%s\t%s' "$porcelain" "$ahead" "$behind"
 }
 
+# Sessions sharing a project but working in different repos need separate tables
 dirty_cache_path() {
-	local slug="${1//\//_}"
+	local root="$1" repo="$2" slug
+	[ -n "$repo" ] && [ "$repo" != "$root" ] && root="${root}+${repo}"
+	slug="${root//\//_}"
 	printf '%s/claude-git-%s-%s.tsv' "${TMPDIR:-/tmp}" "$USER" "${slug// /_}"
 }
 
@@ -379,26 +482,15 @@ read_cache_facts() {
 	done <"$1"
 }
 
-dirty_cache_is_fresh() {
-	local cache="$1" signature="$2" stored
-	[ -f "$cache" ] || return 1
-	[ $((NOW - DIRTY_CACHE_MTIME)) -lt "$DIRTY_TTL" ] || return 1
-	read -r stored <"$cache"
-	[ "$stored" = "$signature" ]
+dirty_table_matches() {
+	[ -f "$1" ] && [ "$(recall "$1")" = "$2" ]
 }
 
-dirty_table() {
-	local root="$1" signature="$2"
+# Each repo costs a git status plus a rev-list; run them concurrently so the
+# scan takes as long as the slowest single repo, not their sum.
+scan_repos() {
+	local cache="$1" signature="$2" parts="${1}.parts.$$" repo index=0 part=0
 	shift 2
-	local cache repo
-	cache=$(dirty_cache_path "$root")
-	dirty_cache_is_fresh "$cache" "$signature" && {
-		read_cache_facts "$cache"
-		return 0
-	}
-	# Each repo costs a git status plus a rev-list; run them concurrently so the
-	# cold path is the slowest single repo, not their sum.
-	local parts="${cache}.parts" index=0
 	mkdir -p "$parts"
 	for repo in "$@"; do
 		printf '%s\t%s\n' "$repo" "$(count_dirty "$repo")" >"$parts/$index" &
@@ -407,13 +499,20 @@ dirty_table() {
 	wait
 	{
 		printf '%s\n' "$signature"
-		local part=0
 		while [ "$part" -lt "$index" ]; do
-			cat "$parts/$part" 2>/dev/null
+			cat "$parts/$part"
 			part=$((part + 1))
 		done
-	} >"${cache}.tmp" && mv "${cache}.tmp" "$cache"
-	read_cache_facts "$cache"
+	} >"${cache}.tmp.$$" && mv "${cache}.tmp.$$" "$cache"
+	rm -rf "$parts"
+}
+
+refresh_dirty_table() {
+	local cache="$1" signature="$2" known=0
+	dirty_table_matches "$cache" "$signature" && known=1
+	[ "$known" = 1 ] && [ $((NOW - DIRTY_CACHE_MTIME)) -lt "$DIRTY_TTL" ] && return 0
+	start_refresh "$cache" 30 scan_repos "$@" || return 0
+	[ "$known" = 1 ] || AWAITED_LOCKS+=("${cache}.lock")
 }
 
 lookup_dirty() {
@@ -669,27 +768,51 @@ session_segment() {
 	printf '%s%s%s' "$DIM_GREY" "$session" "$RESET"
 }
 
+facts_cache_path() {
+	printf '%s/claude-ctxload-v3-%s-%s.txt' "${TMPDIR:-/tmp}" "$USER" "${1##*/}"
+}
+
+# Bytes already scanned; 0 when the record is missing, damaged or past the file's end
+scanned_bytes() {
+	local offset
+	offset=$(recall "$1")
+	case "$offset" in
+	"" | 0* | *[!0-9]* | ????????????????*) offset=0 ;;
+	esac
+	[ "$offset" -le "$2" ] || offset=0
+	printf '%s' "$offset"
+}
+
+# True while a scan too large for the render still has to land
+transcript_scan_is_due() {
+	local file="$1" size="$2"
+	[ -n "$file" ] || return 1
+	[ $((size - $(scanned_bytes "$(facts_cache_path "$file")" "$size"))) -gt "$INLINE_SCAN_BYTES" ]
+}
+
+store_transcript_facts() {
+	local cache="$1" file="$2" size="$3" offset="$4" known="$5"
+	known=$(scan_transcript_delta "$file" "$offset" "$known")
+	{
+		printf '%s\n' "$size"
+		printf '%s\n' "$known"
+	} >"${cache}.tmp.$$" && mv "${cache}.tmp.$$" "$cache"
+}
+
 context_load_segment() {
 	local file="$1" size="$2"
 	[ -f "$file" ] || return 0
-	local cache offset=0 known=""
-	cache="${TMPDIR:-/tmp}/claude-ctxload-v3-${USER}-${file##*/}.txt"
-	[ "${size:-0}" -eq 0 ] 2>/dev/null && return 0
-	[ -f "$cache" ] && {
-		read -r offset <"$cache"
+	[ "${size:-0}" -gt 0 ] 2>/dev/null || return 0
+	local cache offset known=""
+	cache=$(facts_cache_path "$file")
+	offset=$(scanned_bytes "$cache" "$size")
+	[ "$offset" -gt 0 ] && known=$(read_cache_facts "$cache")
+	if [ $((size - offset)) -gt "$INLINE_SCAN_BYTES" ]; then
+		start_refresh "$cache" 30 store_transcript_facts "$cache" "$file" "$size" "$offset" "$known"
+	elif [ "$size" -gt "$offset" ]; then
+		store_transcript_facts "$cache" "$file" "$size" "$offset" "$known"
 		known=$(read_cache_facts "$cache")
-		[ "${offset:-0}" -gt "$size" ] 2>/dev/null && {
-			offset=0
-			known=""
-		}
-	}
-	[ "$size" -gt "${offset:-0}" ] 2>/dev/null && {
-		known=$(scan_transcript_delta "$file" "${offset:-0}" "$known")
-		{
-			printf '%s\n' "$size"
-			printf '%s\n' "$known"
-		} >"${cache}.tmp" && mv "${cache}.tmp" "$cache"
-	}
+	fi
 	render_context_load "$known"
 }
 
@@ -771,36 +894,55 @@ session_cost_segment() {
 
 # --- Account -----------------------------------------------------------------
 
-# "<clausona profile><FS><who is really signed in>"; the second field is empty
-# unless the login contradicts the registry. An unknown org never contradicts.
+# "<1 when both files were readable><FS><clausona profile><FS><who is really signed in>"
+# The last field is empty unless the login contradicts the registry. An unknown
+# org never contradicts. A missing file is a fact, a damaged one is a bad read.
 clausona_account() {
-	[ -f "$CLAUSONA_REGISTRY" ] || return 0
 	jq -nr --arg sep "$FS" --arg dir "$CONFIG_DIR" \
-		--slurpfile registry "$CLAUSONA_REGISTRY" \
-		--slurpfile state "$(readable_or_null "$ACCOUNT_STATE_FILE")" '
+		--argjson registered "$([ -e "$CLAUSONA_REGISTRY" ] && printf true || printf false)" \
+		--argjson signed_in "$([ -e "$ACCOUNT_STATE_FILE" ] && printf true || printf false)" \
+		--rawfile registry "$(readable_or_null "$CLAUSONA_REGISTRY")" \
+		--rawfile state "$(readable_or_null "$ACCOUNT_STATE_FILE")" "$JQ_PARSED"'
 		def folded: . // "" | gsub("^\\s+|\\s+$"; "") | ascii_downcase;
 		def bare: . // "" | sub("/+$"; "");
-		[$registry[0].profiles // {} | to_entries[] | select(.key | startswith("claude:")) | {
+		($registry | parsed) as $known |
+		($state | parsed) as $current |
+		(($known != null or ($registered | not)) and ($current != null or ($signed_in | not))) as $healthy |
+		[$known.profiles // {} | to_entries[] | select(.key | startswith("claude:")) | {
 			name: (.key | ltrimstr("claude:")),
 			dir: (.value.configDir | bare),
 			email: (.value.email | folded),
 			org: (.value.orgName | folded)
 		}] as $profiles |
-		($state[0].oauthAccount // {} | {email: (.emailAddress | folded), org: (.organizationName | folded)}) as $login |
-		($profiles | map(select(.dir == ($dir | bare))) | first // empty) as $own |
+		($current.oauthAccount // {} | {email: (.emailAddress | folded), org: (.organizationName | folded)}) as $login |
+		($profiles | map(select(.dir == ($dir | bare))) | first) as $own |
 		($profiles | map(select(.email == $login.email and .org == $login.org and .org != ""))) as $same |
 		def differs(field): $own[field] != "" and $login[field] != "" and $own[field] != $login[field];
 		[
-			$own.name,
-			(if (differs("email") or differs("org")) | not then ""
+			(if $healthy then "1" else "0" end),
+			($own.name // ""),
+			(if $own == null or ((differs("email") or differs("org")) | not) then ""
 				elif ($same | length) == 1 then $same[0].name
 				else $login.email | split("@")[0] end)
 		] | join($sep)' 2>/dev/null
 }
 
+# Sets ACCOUNT_PROFILE and ACCOUNT_ACTUAL. A bad read keeps the last good answer.
+resolve_account() {
+	local healthy="" memory
+	memory="${TMPDIR:-/tmp}/claude-statusline-account-${USER}-$(path_key "${CUSTOM_CONFIG_DIR:-default}").txt"
+	IFS="$FS" read -r healthy ACCOUNT_PROFILE ACCOUNT_ACTUAL <<<"$(clausona_account)"
+	[ "$healthy" = 1 ] && {
+		remember "$memory" "${ACCOUNT_PROFILE}${FS}${ACCOUNT_ACTUAL}"
+		return 0
+	}
+	BAD_READ=1
+	[ -f "$memory" ] && IFS="$FS" read -r ACCOUNT_PROFILE ACCOUNT_ACTUAL <"$memory"
+	return 0
+}
+
 account_segment() {
-	local profile="" actual=""
-	IFS="$FS" read -r profile actual <<<"$(clausona_account)"
+	local profile="$1" actual="$2"
 	[ -n "$actual" ] && {
 		printf '%s@%s≠%s%s' "$RED" "$profile" "$actual" "$RESET"
 		return 0
@@ -821,12 +963,6 @@ is_model_scale() {
 	local tokens="$1" pct="$2" size="$3"
 	local drift=$((pct - (tokens * 100 + size / 2) / size))
 	[ "${drift#-}" -le 1 ]
-}
-
-remember() {
-	local file="$1" value="$2" known=""
-	[ -f "$file" ] && IFS= read -r known <"$file"
-	[ "$known" = "$value" ] || printf '%s\n' "$value" >"$file"
 }
 
 # Rounded to 50k: a small share is too coarse to give the exact window
@@ -872,12 +1008,14 @@ IFS= read -r -d '' input || true
 
 IFS="$FS" read -r cwd project_dir transcript_path session_id model_raw used_tokens used_pct ctx_size output_style effort session_cost login_key <<<"$(
 	printf '%s' "$input" | jq -r --arg sep "$FS" --arg dir "$CUSTOM_CONFIG_DIR" \
-		--slurpfile settings "$(readable_or_null "$CONFIG_DIR/settings.json")" \
-		--rawfile state "$(readable_or_null "$ACCOUNT_STATE_FILE")" '
+		--argjson signed_in "$([ -e "$ACCOUNT_STATE_FILE" ] && printf true || printf false)" \
+		--rawfile settings "$(readable_or_null "$CONFIG_DIR/settings.json")" \
+		--rawfile state "$(readable_or_null "$ACCOUNT_STATE_FILE")" "$JQ_PARSED"'
 		# One key per config dir AND signed-in account: a re-login in the same dir
-		# must not inherit the previous account numbers. A torn state file is no login.
-		def login_key: ($state | fromjson? // {} | .oauthAccount // {}) as $login |
+		# must not inherit the previous account numbers. "?" marks a damaged state file.
+		def login_key: ($state | parsed) as $current | ($current.oauthAccount // {}) as $login |
 			[$login.accountUuid // $login.emailAddress // "", $login.organizationUuid // $login.organizationName // ""] as $ids |
+			(if $current == null and $signed_in then "?" else "" end) +
 			(if $dir == "" then "" else "-" + ($dir | @uri) end) +
 			(if $ids == ["", ""] then "" else "+" + ($ids | map(@uri) | join("+")) end);
 		[
@@ -891,12 +1029,25 @@ IFS="$FS" read -r cwd project_dir transcript_path session_id model_raw used_toke
 		(.context_window.used_percentage // ""),
 		(.context_window.context_window_size // ""),
 		(.output_style.name // "default"),
-		(.effort.level // $settings[0].effortLevel // ""),
+		(.effort.level // ($settings | parsed).effortLevel // ""),
 		(.cost.total_cost_usd // ""),
 		login_key
 	] | map(tostring) | join($sep)'
 )"
 
+BAD_READ=0
+# A remembered login may no longer own the current token: read its cache, never refresh it
+LOGIN_KNOWN=1
+login_memory="${TMPDIR:-/tmp}/claude-statusline-login-${USER}-$(path_key "${CUSTOM_CONFIG_DIR:-default}").txt"
+case "$login_key" in
+"?"*)
+	BAD_READ=1
+	LOGIN_KNOWN=0
+	login_key="${login_key#\?}"
+	[ -f "$login_memory" ] && login_key=$(recall "$login_memory")
+	;;
+*) remember "$login_memory" "$login_key" ;;
+esac
 USAGE_CACHE="${TMPDIR:-/tmp}/claude-usage-${USER}${login_key}.json"
 
 [ -n "$used_tokens" ] || [ -z "$used_pct" ] &&
@@ -936,14 +1087,18 @@ done <<<"$(subrepo_registry "$project_root")"
 # already allow. Both TTLs must still be live, otherwise a hit would keep
 # serving a line whose caches were due for a refresh.
 transcript=$(transcript_file "$transcript_path" "$session_id" "$project_root")
-dirty_cache=$(dirty_cache_path "$project_root")
+dirty_cache=$(dirty_cache_path "$project_root" "$cwd_repo")
 DIRTY_CACHE_MTIME=$(file_mtime "$dirty_cache")
 USAGE_CACHE_MTIME=$(file_mtime "$USAGE_CACHE")
 transcript_size=0
 [ -n "$transcript" ] && transcript_size=$(stat_values '%z' '%s' "$transcript")
 
 line_cache="${TMPDIR:-/tmp}/claude-statusline-line-${USER}-${session_id:-none}.txt"
-fingerprint="${login_key}|${cwd}|${used_tokens}|${used_pct}|${model_raw}|${effort}|${output_style}|${session_cost}|${transcript_size:-0}|${DIRTY_CACHE_MTIME}|${USAGE_CACHE_MTIME}|${git_signature}"
+scan_due=0
+transcript_scan_is_due "$transcript" "$transcript_size" && scan_due=1
+registry_version=""
+[ -f "$CLAUSONA_REGISTRY" ] && registry_version=$(cksum <"$CLAUSONA_REGISTRY" 2>/dev/null)
+fingerprint="${login_key}|${registry_version}|${cwd}|${used_tokens}|${used_pct}|${model_raw}|${effort}|${output_style}|${session_cost}|${transcript_size:-0}|${scan_due}|${DIRTY_CACHE_MTIME}|${USAGE_CACHE_MTIME}|${git_signature}"
 
 usage_cache_is_fresh &&
 	[ $((NOW - DIRTY_CACHE_MTIME)) -lt "$DIRTY_TTL" ] 2>/dev/null &&
@@ -956,11 +1111,14 @@ usage_cache_is_fresh &&
 	}
 }
 
-dirty_counts=""
-[ "${#scan_targets[@]}" -gt 0 ] &&
-	dirty_counts=$(dirty_table "$project_root" "$git_signature" "${scan_targets[@]}")
-
+[ "${#scan_targets[@]}" -gt 0 ] && refresh_dirty_table "$dirty_cache" "$git_signature" "${scan_targets[@]}"
 refresh_usage_cache
+await_first_results
+
+dirty_counts=""
+dirty_table_matches "$dirty_cache" "$git_signature" && dirty_counts=$(read_cache_facts "$dirty_cache")
+ACCOUNT_PROFILE="" ACCOUNT_ACTUAL=""
+resolve_account
 IFS="$FS" read -r block_pct block_reset block_severity \
 	week_pct week_reset week_severity scoped \
 	spend_used spend_limit spend_exponent spend_currency spend_severity <<<"$(read_quota_fields)"
@@ -974,7 +1132,7 @@ line1=$(join_segments \
 
 line2=$(join_segments \
 	"$(context_load_segment "$transcript" "$transcript_size")" \
-	"$(account_segment)" \
+	"$(account_segment "$ACCOUNT_PROFILE" "$ACCOUNT_ACTUAL")" \
 	"$(window_segment "5h" "$block_pct" "$block_reset" "$block_severity")" \
 	"$(window_segment "wk" "$week_pct" "$week_reset" "$week_severity")" \
 	"$(scoped_segment "$scoped")" \
@@ -985,9 +1143,11 @@ line2=$(join_segments \
 rendered=$(printf '%b' "$line1")
 [ -n "$line2" ] && rendered="${rendered}"$'\n'"$(printf '%b' "$line2")"
 
+printf '%s' "$rendered"
+
+# A line built from a bad read must not be served again
+[ "$BAD_READ" = 1 ] && exit 0
 {
 	printf '%s\n' "$fingerprint"
 	printf '%s' "$rendered"
-} >"${line_cache}.tmp" && mv "${line_cache}.tmp" "$line_cache"
-
-printf '%s' "$rendered"
+} >"${line_cache}.tmp.$$" && mv "${line_cache}.tmp.$$" "$line_cache"

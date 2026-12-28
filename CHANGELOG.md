@@ -1,5 +1,18 @@
 # Changelog
 
+## statusline v0.3.1 - 2026-12-28
+
+### Fixed
+
+- The status line no longer blocks on a slow usage request, Keychain read or `git status`. These run in the background
+  and survive when Claude Code cancels a render. Before, each cancelled render started the same request again and
+  printed nothing. New quota and repo counts can appear one update later.
+- The account label no longer disappears, or falls back to the directory name, while `.claude.json` or the clausona
+  registry is being rewritten. The status line keeps the last account it read until both files are readable again.
+- Renaming or removing a clausona profile updates the label on the next render instead of after the cache expires.
+- Sessions rendering at the same time no longer overwrite each other's temporary files.
+- A damaged `settings.json` no longer blanks most of the line.
+
 ## statusline v0.3.0 - 2026-12-27
 
 ### Added
