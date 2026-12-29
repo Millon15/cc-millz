@@ -118,6 +118,7 @@ The harness and the model resolve as one pair:
 | `codex_command` | `PEER_CHAT_CODEX_COMMAND` | `codex` | the name agterm reports for a wrapped Codex |
 | `claude_command` | `PEER_CHAT_CLAUDE_COMMAND` | `claude` | the name agterm reports for a wrapped Claude |
 | `start_timeout` | `PEER_CHAT_START_TIMEOUT` | `30` | seconds to wait for the peer to appear, then again for its composer, and for the old one to exit on `--restart` |
+| `peer_width` | `PEER_CHAT_PEER_WIDTH` | `32` | the peer pane's share of the split in percent, 5 to 95, set only when the spawn creates the pane; a divider you moved stays, also after hiding the split |
 
 `peer-chat.py` reads `AGTERM_PANE`, `AGTERM_SESSION_ID`, `AGTERM_WINDOW_ID`, `PEER_CHAT_NAME` (the sender name in the `Chat from <name>:` label; the spawn sets it for the peer) and the two `PEER_CHAT_*_COMMAND` variables. `--to peer` is the default target; `--to left|right` names a slot, and the legacy `--to claude|codex` resolves to the one pane running that harness.
 

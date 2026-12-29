@@ -146,7 +146,8 @@ def resolve_config(args):
              for name in ('claude', 'codex')]
     specs += [('peer_args', 'PEER_CHAT_PEER_ARGS', [], None),
               ('codex_mode', 'PEER_CHAT_CODEX_MODE', 'embedded', None),
-              ('start_timeout', 'PEER_CHAT_START_TIMEOUT', 30, None)]
+              ('start_timeout', 'PEER_CHAT_START_TIMEOUT', 30, None),
+              ('peer_width', 'PEER_CHAT_PEER_WIDTH', 32, None)]
     for key, env, default, cli in specs:
         values[key], sources[key] = resolve_value(profile, key, env, default, cli)
     values['peer_fallback'], sources['peer_fallback'] = resolve_value(
@@ -158,6 +159,7 @@ def resolve_config(args):
             raise Failure('PEER_CHAT_PEER_ARGS must be a JSON string array', 2) from error
     validate_config(values)
     values['start_timeout'] = int(values['start_timeout'])
+    values['peer_width'] = int(values['peer_width'])
     return Config(path, values, sources)
 
 
@@ -204,6 +206,9 @@ def validate_config(values):
     timeout = values['start_timeout']
     if isinstance(timeout, bool) or not str(timeout).isdigit() or int(timeout) < 1:
         raise Failure('start_timeout must be a positive whole number of seconds', 2)
+    width = values['peer_width']
+    if isinstance(width, bool) or not re.fullmatch(r'[0-9]{1,2}', str(width)) or not 5 <= int(width) <= 95:
+        raise Failure('peer_width must be a whole percentage from 5 to 95', 2)
     for harness in ('claude', 'codex'):
         command = values[f'{harness}_command']
         if not valid_text(command) or any(c.isspace() for c in command):
@@ -371,6 +376,15 @@ class Terminal:
         node = self.node()
         if not node.get('split'):
             self.ctl('session', 'split', 'on', '--target', self.session)
+        if not node.get('hasSplit'):
+            self.size_new_peer_pane()
+
+    def size_new_peer_pane(self):
+        caller_share = (100 - self.config['peer_width']) / 100
+        try:
+            self.ctl('session', 'resize', '--split-ratio', f'{caller_share:.2f}', '--target', self.session)
+        except Failure as error:
+            print(f'peer-chat-spawn: the peer pane keeps the default width: {error}', file=sys.stderr)
 
     def wait(self, predicate, timeout, failure, recoverable=False):
         deadline = time.monotonic() + timeout

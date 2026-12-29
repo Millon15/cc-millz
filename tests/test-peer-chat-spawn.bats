@@ -11,7 +11,7 @@ setup() {
     export PEER_CHAT_START_TIMEOUT=1 PEER_CHAT_QUIT_SETTLE=0.2
     export CLAUDE_CONFIG_DIR="$TMP/claude"
     export CODEX_HOME="$TMP/codex home"
-    unset PEER_CHAT_CODEX_MODE PEER_CHAT_PEER_FALLBACK
+    unset PEER_CHAT_CODEX_MODE PEER_CHAT_PEER_FALLBACK PEER_CHAT_PEER_WIDTH
     unset PEER_CHAT_PEER_HARNESS PEER_CHAT_PEER_MODEL PEER_CHAT_PEER_ARGS
     unset PEER_CHAT_CODEX_ARGS PEER_CHAT_CODEX_COMMAND PEER_CHAT_CLAUDE_COMMAND
     unset AGTERM_PANE_ID AGTERM_SOCKET
@@ -88,6 +88,9 @@ if args[0] == 'tree':
         split=state['split'], foreground=state['left'], splitForeground=state['right'], surfaces=surfaces)]}))
 elif args[:2] == ['session', 'split']:
     state.update(hasSplit=True, split=True)
+elif args[:2] == ['session', 'resize']:
+    if (root / 'resize-fails').exists():
+        raise SystemExit('resize refused')
 elif args[:2] == ['session', 'text']:
     if state['pending'] and not (root / 'hide-quit').exists():
         print('❯ ' + state['pending'])
@@ -212,6 +215,38 @@ assert_launch_arg() {
     [ ! -e "$TMP/daemon-calls.txt" ]
     assert_contains "$(cat "$TMP/calls.jsonl")" '"session", "split", "on"'
     assert_contains "$(cat "$TMP/calls.jsonl")" "\"--window\", \"$WID\""
+}
+
+@test "spawn: a new split gives the peer pane 32 percent, or the configured peer_width" {
+    for case in ':0.68' '25:0.75' '5:0.95' '95:0.05'; do
+        set_pair claude ""
+        set_state '.hasSplit=false | .split=false'
+        : > "$TMP/calls.jsonl"
+        PEER_CHAT_PEER_WIDTH="${case%%:*}" run bash "$SPAWN"
+        assert_status 0
+        jq -es --arg sid "$SID" --arg ratio "${case#*:}" \
+            '[.[] | select(.[1] == "resize") | .[:6]] == [["session", "resize", "--split-ratio", $ratio, "--target", $sid]]' \
+            "$TMP/calls.jsonl"
+    done
+}
+
+@test "spawn: a visible or hidden split keeps the width the user gave it" {
+    for shown in true false; do
+        set_pair claude ""
+        set_state ".split=$shown"
+        run bash "$SPAWN"
+        assert_status 0
+        jq -es 'all(.[]; .[1] != "resize")' "$TMP/calls.jsonl"
+    done
+}
+
+@test "spawn: a failed resize warns and the peer still starts" {
+    set_state '.hasSplit=false | .split=false'
+    touch "$TMP/resize-fails"
+    run --separate-stderr bash "$SPAWN"
+    assert_status 0
+    [ "$(printf '%s' "$output" | jq -r .state)" = started ]
+    assert_contains "$stderr" 'the peer pane keeps the default width: agtermctl session failed: resize refused'
 }
 
 @test "spawn: Codex receives peer identity and wrapper environment through config flags" {
@@ -617,6 +652,8 @@ assert_launch_arg() {
     [ "$(printf '%s' "$output" | jq -r '.values.peer_fallback')" = claude ]
     [ "$(printf '%s' "$output" | jq -r '.values.peer_model')" = null ]
     [ "$(printf '%s' "$output" | jq -r '.values.start_timeout')" = 30 ]
+    [ "$(printf '%s' "$output" | jq '.values.peer_width')" = 32 ]
+    assert_explain_source "$output" peer_width default
     [ ! -e "$TMP/calls.jsonl" ]
     [ ! -e "$TMP/daemon-calls.txt" ]
 }
@@ -704,7 +741,8 @@ assert_launch_arg() {
     unset PEER_CHAT_START_TIMEOUT
     for config in '{"codex_mode":"other"}' '{"peer_harness":"other"}' '{"peer_args":"--verbose"}' \
         '{"peer_args":[null]}' '{"peer_args":["--model","wrong"]}' \
-        '{"peer_model":""}' '{"start_timeout":0}' '[]' 'broken'; do
+        '{"peer_model":""}' '{"start_timeout":0}' '{"peer_width":4}' '{"peer_width":96}' '{"peer_width":true}' \
+        '{"peer_width":"32%"}' '{"peer_width":32.5}' '[]' 'broken'; do
         printf '%s\n' "$config" > "$TMP/.peer-chat.json"
         run bash "$SPAWN"
         assert_status 2

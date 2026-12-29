@@ -131,8 +131,9 @@ argv array) in a committed `.peer-chat.json` at the repo root. One exception: a 
 for that harness. When the preset overrides your request, stderr says so: tell the user in one line
 which peer they got, since the preset is theirs to change. A model never moves to another harness:
 a model set for one harness is dropped when the peer starts another harness. `PEER_CHAT_CLAUDE_COMMAND` / `PEER_CHAT_CODEX_COMMAND` (or `claude_command` /
-`codex_command`) name wrapper executables. `peer-chat-spawn.sh --explain` prints what resolved and
-from where.
+`codex_command`) name wrapper executables. `peer_width` (`PEER_CHAT_PEER_WIDTH`, default 32) is the percent of
+the split a newly created peer pane gets; an existing split keeps its width. `peer-chat-spawn.sh --explain` prints
+what resolved and from where.
 
 ## Sending
 

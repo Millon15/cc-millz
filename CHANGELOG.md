@@ -1,5 +1,13 @@
 # Changelog
 
+## peer-chat v0.24.0 - 2026-12-28
+
+### Added
+
+- The peer pane opens at 32% of the split instead of half. `peer_width` in `.peer-chat.json` or
+  `PEER_CHAT_PEER_WIDTH` sets another share, 5 to 95. A split that already exists keeps its width, and a failed
+  resize prints a warning without stopping the peer.
+
 ## statusline v0.3.1 - 2026-12-28
 
 ### Fixed
