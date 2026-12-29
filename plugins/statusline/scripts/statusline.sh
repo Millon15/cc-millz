@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Claude Code status line — robbyrussell palette, two lines.
 #   L1  {dir} ❯ {branch} ✗{N} ❯ [{model} {window} {effort}] ❯ {tokens}·{pct}
-#   L2  @{account} ❯ 5h:{pct}·{reset} ❯ wk:{pct}·{reset} ❯ {model}:{pct} | … ❯ {spend} ❯ ${session}
+#   L2  @{account} ❯ sk:{skills} mcp:{servers} ❯ 5h:{pct}·{reset} ❯ wk:{pct}·{reset} ❯ {model}:{pct} | … ❯ {spend} ❯ ${session}
 # Quota numbers come from Anthropic OAuth /api/oauth/usage, cached to TMPDIR.
 # Colors stay as literal escapes until the final printf '%b'.
 
@@ -16,6 +16,7 @@ readonly RED_BOLD='\e[1;31m'
 readonly DARK_YELLOW='\e[0;33m'
 readonly DARK_RED='\e[38;5;88m'
 readonly WHITE='\e[0;37m'
+readonly BRIGHT_WHITE='\e[0;97m'
 readonly GREY='\e[38;5;244m'
 readonly LIGHT_GREY='\e[38;5;250m'
 readonly DIM_GREY='\e[38;5;240m'
@@ -952,7 +953,7 @@ account_segment() {
 		profile="${profile##*/}"
 		profile="${profile#.claude-}"
 	}
-	[ -n "$profile" ] && printf '%s@%s%s' "$GREY" "$profile" "$RESET"
+	[ -n "$profile" ] && printf '%s@%s%s' "$BRIGHT_WHITE" "$profile" "$RESET"
 }
 
 # --- Context share ------------------------------------------------------------
@@ -1131,8 +1132,8 @@ line1=$(join_segments \
 	"$(context_segment "$used_tokens" "$used_pct")")
 
 line2=$(join_segments \
-	"$(context_load_segment "$transcript" "$transcript_size")" \
 	"$(account_segment "$ACCOUNT_PROFILE" "$ACCOUNT_ACTUAL")" \
+	"$(context_load_segment "$transcript" "$transcript_size")" \
 	"$(window_segment "5h" "$block_pct" "$block_reset" "$block_severity")" \
 	"$(window_segment "wk" "$week_pct" "$week_reset" "$week_severity")" \
 	"$(scoped_segment "$scoped")" \

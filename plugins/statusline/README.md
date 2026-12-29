@@ -6,7 +6,7 @@ Two-line Claude Code status line. Self-installs into `~/.claude/settings.json` o
 
 ```
 acme ❯ cd:PROJ-412 ❯ sd:PROJ-380(api·worker·admin) ❯ [Opus 5 1M High] ❯ 340k·34%
-sk:2·3.7k mcp:1(8)·2.2k ❯ @work ❯ 5h:4%·57m ❯ wk:28%·1d17h ❯ fable:22% ❯ €44/20 ❯ $1.23 ❯ b4f0635c-…
+@work ❯ sk:2·3.7k mcp:1(8)·2.2k ❯ 5h:4%·57m ❯ wk:28%·1d17h ❯ fable:22% ❯ €44/20 ❯ $1.23 ❯ b4f0635c-…
 ```
 
 ## Segments
@@ -19,9 +19,9 @@ sk:2·3.7k mcp:1(8)·2.2k ❯ @work ❯ 5h:4%·57m ❯ wk:28%·1d17h ❯ fable:2
 | `sd:KEY(repo·repo)` | nested repos currently off trunk, grouped by ticket key; hidden when there are none |
 | `[Opus 5 1M High]` | model, context window, effort, `Fast` when active |
 | `340k·34%` | context tokens used and the share of the auto-compact window; after a resume or fork, the remembered share until the first reply |
+| `@work` | session profile or custom config directory name |
 | `sk:2·3.7k` | skills loaded this session and their measured token weight |
 | `mcp:1(8)·2.2k` | MCP servers exercised, tool schemas fetched, estimated weight |
-| `@work` | session profile or custom config directory name |
 | `5h:4%·57m` `wk:28%·1d17h` | rolling quota windows with time to reset, shown only when the API reports each window |
 | `fable:22%` | per-model weekly caps |
 | `€44/20` | extra-usage spend against its cap, in its own currency |
@@ -38,7 +38,7 @@ A red `@work≠side` means the work profile is signed in as side. The status lin
 compares email addresses and, when both are available, organization names.
 It ignores case and surrounding whitespace. If the signed-in email and organization
 do not identify exactly one profile, the warning shows the part before `@` in the
-email address. Missing account state leaves the profile label dim.
+email address. Missing account state leaves the profile label white.
 
 If the registry or account state is damaged or half-written, the status line keeps the
 last account it read for that config directory. A readable registry without the profile
@@ -55,7 +55,7 @@ One rule per meaning:
 | Feature branch | blue |
 | Conflicts, tracked edits, in-progress operation | red |
 | Untracked, unpushed, no upstream | yellow |
-| Account label | dim grey by default, red when the login differs from the registered profile |
+| Account label | bright white by default, red when the login differs from the registered profile |
 | Ladders (context tokens, quota %) | grey → light grey → yellow → red, same steps for both |
 | Chrome (separators, parens, session id) | dim grey; every `·` sits one shade below its own segment |
 

@@ -78,7 +78,7 @@ account() {
 }
 
 run_script() {
-    run bash "$SCRIPT" <<< "{\"session_id\":\"shared\",\"cwd\":\"$HOME\",\"model\":{\"display_name\":\"Opus\"}}"
+    run bash "$SCRIPT" <<< "{\"session_id\":\"shared\",\"cwd\":\"$HOME\",\"transcript_path\":\"${TRANSCRIPT:-}\",\"model\":{\"display_name\":\"Opus\"}}"
 }
 
 await_refreshes() {
@@ -207,6 +207,16 @@ render() {
     export CLAUDE_USAGE_TTL=0
     render
     [[ $line != *wk:* ]] || return 1
+}
+
+@test "the account label opens line two in bright white, before and after a skill loads" {
+    register_profiles
+    render
+    [[ $raw == $'\e[0;97m@work\e[0m'* && $line == "@work ❯ 5h:6%"* ]] || return 1
+    TRANSCRIPT="$TMP/session.jsonl"
+    jq -nc '{type:"assistant",message:{content:[{type:"tool_use",name:"Skill",input:{skill:"demo"}}]}}' >"$TRANSCRIPT"
+    render
+    [[ $raw == $'\e[0;97m@work\e[0m'* && $line == "@work ❯ sk:1 ❯ 5h:6%"* ]] || return 1
 }
 
 @test "the default login without clausona has no slug" {

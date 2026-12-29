@@ -1,5 +1,12 @@
 # Changelog
 
+## statusline v0.3.3 - 2026-12-28
+
+### Changed
+
+- The account label opens line two in bright white, so the `sk:` and `mcp:` counters that appear after the first
+  message no longer push it to the right. The mismatch warning `@work≠side` stays red.
+
 ## statusline v0.3.2 - 2026-12-28
 
 ### Fixed
