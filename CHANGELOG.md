@@ -1,5 +1,15 @@
 # Changelog
 
+## essentials v0.12.0 - 2026-12-28
+
+### Added
+
+- `essentials:expert` and the `expert-ask` command: advice from one other top model on a hard decision or blocker. The
+  order is Fable, Astra, Opus, with Mythos first for the security of source code. It is off until `expert.mode` in your
+  Claude folder says `1` or `auto`.
+- The skill ships the official Anthropic and OpenAI benchmark results, so the agent picks the effort from local facts.
+- A Claude answer is shown only with proof of the requested model. An Astra answer is always marked as unverified.
+
 ## statusline v0.3.3 - 2026-12-28
 
 ### Changed

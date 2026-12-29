@@ -79,7 +79,7 @@
     },
     {
       "name": "essentials",
-      "version": "0.11.1",
+      "version": "0.12.0",
       "included": [
         {
           "source": "skills/code-style/SKILL.md",
@@ -95,6 +95,31 @@
           "assets": [
             "LICENSE.apm-export",
             "SKILL.md"
+          ]
+        },
+        {
+          "source": "skills/expert/SKILL.md",
+          "name": "essentials-expert",
+          "assets": [
+            "LICENSE.apm-export",
+            "SKILL.md",
+            "_plugin/scripts/expert-ask.py",
+            "_plugin/scripts/expert-install.sh",
+            "_plugin/scripts/lib/recall_findings.py",
+            "_plugin/scripts/lib/recall_gate.py",
+            "_plugin/scripts/lib/recall_histories.py",
+            "_plugin/scripts/lib/recall_sources.py",
+            "_plugin/scripts/lib/recall_tasks.py",
+            "_plugin/scripts/lib/recall_text.py",
+            "_plugin/scripts/lib/sl_retro.py",
+            "_plugin/scripts/recall-read.py",
+            "_plugin/scripts/recall-search.py",
+            "_plugin/scripts/recall-swarm.js",
+            "_plugin/scripts/sl-redact.sh",
+            "references/anthropic-benchmarks.md",
+            "references/choose-expert.md",
+            "references/openai-benchmarks.md",
+            "scripts/read-launch-charts.py"
           ]
         },
         {

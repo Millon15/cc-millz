@@ -18,6 +18,18 @@ General-purpose personal skills and everyday commands. Install at user scope —
 | skill | `essentials:q-sql` | 🗃️ SQL over CSV/TSV/command output/sqlite with harelba's `q` — the flag ladder its defaults get wrong (`-H -d , -O`), `-A` when the schema is unknown, `--as-text` for identifier columns, stdin as `-`, joins across files, `.qsql` cache side-files, when to use DuckDB or qsv instead |
 | skill | `essentials:qsv` | 🧹 CSV toolkit beside q-sql with dathere's `qsv` (Homebrew build, no Polars, so SQL stays with q) — sniff/stats/frequency before any transform, the command matrix (select, search, sort, dedup, join, safenames, luau, schema, validate, to sqlite/xlsx, excel), input rules, the side files stats/index/schema leave behind |
 | skill | `essentials:code-style` | 🎨 Personal code taste — declarative orchestrators with small intent-named helpers (SLAP), flat control flow, no narrating comments, typed value objects, fail-fast; decoded DRY/YAGNI/KISS/SOLID principles plus a patterns-to-reach-for menu |
+| skill | `essentials:expert` | 🧠 Advice from one other top model on a hard decision or blocker: Fable, then Astra, then Opus, with Mythos first for security. Ships the vendors' official benchmark results, so the agent picks the effort from facts |
+
+## 🧠 expert
+
+- 🚦 **Off by default.** Write `1` or `auto` into `expert.mode` in your Claude folder (`~/.claude`, or `$CLAUDE_CONFIG_DIR`). `1`: the agent asks when you say "ask the expert". `auto`: it may also ask by itself. `0` or no file: nobody can ask. Agents other than Claude Code use the file in `~/.claude`.
+- ⌨️ **Command.** `scripts/expert-install.sh` copies `expert-ask` to `~/.local/bin`; the skill runs it for you. `expert-ask --model fable --effort high --brief <file>` asks, `expert-ask status` shows the progress, `expert-ask --help` explains it to agents without skills.
+- 🧭 **Order.** The next model is asked only when the one before never started. A refusal or a failed run ends the search. One session runs one expert at a time.
+- ✅ **Proof.** A Claude answer is shown only when the usage report names exactly the requested model. Codex does not prove which model answered, so an Astra answer always says "Astra requested, served model unverified".
+- 🔒 **Limits on the expert.** Claude experts can read files and search the web, and cannot write or run commands. They skip the hooks and settings of the project you are in, but keep its deny rules. Astra sees only the brief. The brief goes to the model's vendor, so keep secrets out of it.
+- ⏳ **Cost.** There is no time or spending limit. An answer can take many minutes. It is billed to whatever account the `claude` or `codex` CLI is signed in with.
+- 📊 **Benchmarks.** `skills/expert/references/` holds the published results, read on 2026-12-28. They age with every model release; `scripts/read-launch-charts.py` in the skill helps with the refresh. No published test shows that an expert improves the newest Opus.
+- 🧰 **Needs** Python 3 and the `claude` CLI; the `codex` CLI for Astra; an account with access for Mythos.
 
 ## 🔎 /recall
 
