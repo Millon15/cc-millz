@@ -1,5 +1,15 @@
 # Changelog
 
+## statusline v0.3.2 - 2026-12-28
+
+### Fixed
+
+- A session that started on an older plugin version no longer moves the status line of every session back to that
+  version. Each start, resume and compact wrote the session's own version into the shared `settings.json`, so the account
+  label disappeared and the older, slower script ran. The installer now keeps a newer version unless you pass `--force`,
+  also when several sessions start at once.
+  Sessions started before v0.3.2 still run the old installer: restart them.
+
 ## peer-chat v0.24.0 - 2026-12-28
 
 ### Added

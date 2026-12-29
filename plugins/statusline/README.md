@@ -87,6 +87,12 @@ Enabling the plugin is enough — a `SessionStart` hook writes
 bump. Any previous `statusLine` is saved once to
 `~/.claude/statusline-previous.json`; `scripts/uninstall.sh` restores it.
 
+A session keeps the plugin version it started with, and all sessions share this setting.
+The hook therefore never replaces a newer version with an older one. To go back on
+purpose, run the older version's `scripts/install.sh --force`. Installers that start at the
+same moment take turns through a lock, which needs `perl`. Without `perl` they still
+work, but an older one can win that race.
+
 ## Requirements
 
 `bash`, `jq`, `git`, `awk`. Quota, spend and per-model caps require `curl` and
