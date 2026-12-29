@@ -1,7 +1,7 @@
 {
   "name": "ask-webrev",
   "description": "Claude Code questions open as a review page over your agterm session: context for each question that you can comment on, the options as cards, and any question can stay unanswered. Replaces the built-in AskUserQuestion dialog. Requires the agterm terminal 0.38.1+ (macOS) and python3.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": {
     "name": "Millon15"
   }

@@ -16,7 +16,7 @@ import time
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
-VERSION = "0.12.0"
+VERSION = "0.12.1"
 MODELS = {"fable": "claude-fable-5-2", "mythos": "claude-mythos-5-2",
           "astra": "gpt-6.3-astra", "opus": "claude-opus-5-6"}
 CODES = {"answered": 0, "invalid": 2, "unavailable": 3, "withheld": 4,

@@ -1,5 +1,29 @@
 # Changelog
 
+## autopilot v0.1.0 - 2026-12-28
+
+### Added
+
+- `/autopilot`: Claude finishes the current task without asking you. It looks up and tests what it can, takes the rest to a
+  peer agent, then to the expert, and holds every action that needs your approval.
+- While a run is active, question dialogs and permission dialogs are refused at once, and a turn that ends too early is sent
+  back to work once.
+- The run ends with a page of two sections, the task and the key decisions with their reasons. It opens through webrev, so
+  you can put a note on any decision.
+
+## ask-webrev v0.1.1 - 2026-12-28
+
+### Fixed
+
+- No page opens in a session that runs `/autopilot`. Claude waits for every hook of a refused call, so an open page would
+  have stopped the run for up to 12 hours.
+
+## essentials v0.12.1 - 2026-12-28
+
+### Changed
+
+- `essentials:expert`: typing `/autopilot` allows the expert for that run when `expert.mode` is `1`. The peer still goes first.
+
 ## essentials v0.12.0 - 2026-12-28
 
 ### Added

@@ -50,6 +50,7 @@ Millon15 personal Claude Code plugin marketplace — skills, agents, (future) ho
 - `plugins/agterm-lanes/` — self-labelling agterm panes, reboot recovery, the pane switch behind `/recall --switch` and an optional end-of-task offer (5 hook events, macOS + agterm only)
 - `plugins/annotate-document/` — umputun's `webrev` review page, vendored verbatim (1 skill + upstream sync script, macOS + agterm only); `scripts/sync-peer-chat-shared.py` copies it into `plugins/peer-chat/scripts/webrev/` and `plugins/ask-webrev/scripts/webrev/`
 - `plugins/ask-webrev/` — `AskUserQuestion` calls as a webrev page with context, comments and optional answers (2 hook events, macOS + agterm only, Claude-side only); carries its own webrev copy
+- `plugins/autopilot/` — `/autopilot`, a run that asks the user nothing and ends with a webrev page of its decisions (1 command, 2 scripts, 4 hook events, Claude-side only); `plugins/ask-webrev/` reads its `run.json` and stands aside while `state` is `active`
 - `plugins/codex-delegation/` — Codex CLI second-tier delegation (3 skills, 1 agent, the `codex-job` adapter); Claude-side only, no Codex manifest
 - `plugins/essentials/` — general-purpose personal skills and commands (code-style, concise-writing, q-sql, qsv, expert with its `expert-ask` command and installer, /e15, /recall with its reader scripts, workflow and two agents, /tldr, /unpack); ships copies of two `session-learnings` scripts, kept equal by `scripts/sync-essentials-shared.py`
 - `plugins/gws-workspace/` — Google Workspace through the `gws` CLI (1 skill + references)

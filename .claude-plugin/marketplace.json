@@ -25,6 +25,11 @@
       "description": "Claude Code questions open as a review page over your agterm session: context for each question that you can comment on, the options as cards, and any question can stay unanswered. Replaces the built-in AskUserQuestion dialog. Requires the agterm terminal 0.38.1+ (macOS) and python3."
     },
     {
+      "name": "autopilot",
+      "source": "./plugins/autopilot",
+      "description": "/autopilot lets Claude finish the current task without asking you: it investigates, settles open questions with a peer agent or the expert, holds what needs your approval, and ends with a page that shows the task and every key decision with its reason."
+    },
+    {
       "name": "codex-delegation",
       "source": "./plugins/codex-delegation",
       "description": "Delegate second-tier work to Codex CLI: routing to the official plugin, tracked Codex jobs for Workflow/Agent fan-out and runtime verification, one record per invocation. Requires the openai-codex plugin."

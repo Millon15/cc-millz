@@ -25,7 +25,8 @@ Reasons in `auto`:
 - A choice that is expensive to reverse is still tied after you compared the options.
 - A technical blocker remains after you searched the code and the documentation.
 
-A configured peer goes first on questions it covers. When the user asks for the expert, skip the peer. If you are the peer in someone
+A configured peer goes first on questions it covers. When the user asks for the expert, skip the peer. The user typing `/autopilot`
+allows the expert for that run in mode `1` too, and there the peer still goes first. If you are the peer in someone
 else's session, leave the expert to that session.
 
 ## 2. Pick the model and the effort

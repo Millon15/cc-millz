@@ -165,6 +165,22 @@ class AnswerTest(HookTest):
         self.assertNotIn("--follow", call)
         self.assertIn("cache", self.agterm.data["title"])
 
+    def test_a_session_on_autopilot_gets_no_page(self):
+        session = "11111111-2222-3333-4444-555555555555"
+        run = self.home / ".local/state/autopilot" / session / "run.json"
+        run.parent.mkdir(parents=True)
+        cases = [('{"state": "active"}', session, 0), ('{"state": "active"}', "99999999-2222", 1),
+                 ('{"state": "active"}', "../../autopilot", 1), ('{"state": "finished"}', session, 1), ("{broken", session, 1),
+                 ("[]", session, 1)]
+        for content, asking, pages in cases:
+            with self.subTest(content=content, asking=asking):
+                run.write_text(content)
+                (self.home / "calls").unlink(missing_ok=True)
+                self.agterm.submit()
+                output, _ = self.ask({**self.payload(), "session_id": asking})
+                self.assertEqual(len(self.agterm.named("session", "overlay", "open")), pages)
+                self.assertEqual(output is None, pages == 0)
+
     def test_comment_without_an_answer_goes_through(self):
         self.agterm.submit(notes=[dict(lines=None, text="how often do runs overlap?")])
         output, _ = self.ask()

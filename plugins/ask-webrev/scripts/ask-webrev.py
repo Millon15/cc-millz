@@ -7,6 +7,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import signal
 import sys
 import tempfile
@@ -23,6 +24,7 @@ HOLD_SECONDS = 12 * 3600
 REFUSAL_MAX_AGE_SECONDS = 86400
 RETRY_SECONDS = 1.0
 LOST_READS = 5
+CLAUDE_SESSION = re.compile(r"[0-9A-Za-z-]{8,64}")
 
 SESSION_RULE = """\
 In this session AskUserQuestion opens as a review page, and the user answers there. The user has often not followed \
@@ -70,7 +72,7 @@ def enabled(env) -> bool:
 
 def respond(payload: dict) -> None:
     """Print a decision, or nothing at all: silence leaves the call to the built-in dialog."""
-    if payload.get("tool_name") != "AskUserQuestion":
+    if payload.get("tool_name") != "AskUserQuestion" or on_autopilot(payload.get("session_id")):
         return
     try:
         decision = decide(payload)
@@ -78,6 +80,18 @@ def respond(payload: dict) -> None:
         print(f"ask-webrev: {error}, the built-in dialog takes over", file=sys.stderr)
         return
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", **decision}}))
+
+
+def on_autopilot(session: object) -> bool:
+    """The autopilot plugin refuses the call itself, but Claude waits for every hook, so a page would still block it."""
+    if not isinstance(session, str) or not CLAUDE_SESSION.fullmatch(session):
+        return False
+    state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+    try:
+        run = json.loads((state / "autopilot" / session / "run.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(run, dict) and run.get("state") == "active"
 
 
 def decide(payload: dict) -> dict:

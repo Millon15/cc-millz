@@ -43,6 +43,7 @@ The hook closes only its own page: it compares the page ID first. agterm closes 
 
 - Outside agterm, and in Claude Code background jobs.
 - In a session started with `ASK_WEBREV=0`.
+- In a session that runs [`/autopilot`](../autopilot/README.md). There the autopilot plugin refuses the question, so neither a page nor a dialog opens.
 - Claude can still ask in plain text. A hook cannot catch that.
 
 ## Good to know
