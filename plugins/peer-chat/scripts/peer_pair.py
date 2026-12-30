@@ -126,6 +126,14 @@ class Pair:
         return recipe.agtermctl("session", *args, "--window", self.args.window,
                                 "--target", self.args.session, "--json")
 
+    def left_ready(self):
+        node = self.node()
+        left = pane_id(node, "left")
+        if not left or len(node["surfaces"]) != 1 or node.get("hasSplit"):
+            raise ValueError("expected a fresh companion with one idle shell")
+        self.result["left"]["pane_id"] = left
+        return idle(node, "left")
+
     def split_ready(self):
         node = self.node()
         return pane_id(node, "right") if idle(node, "right") else None
@@ -168,11 +176,7 @@ class Pair:
         return self.result["left"]["registered"] and self.result["right"]["registered"]
 
     def start(self):
-        node = self.node()
-        left = pane_id(node, "left")
-        if not left or len(node["surfaces"]) != 1 or node.get("hasSplit") or not idle(node, "left"):
-            raise ValueError("expected a fresh companion with one idle shell")
-        self.result["left"]["pane_id"] = left
+        wait_for(self.left_ready, 10, "expected a fresh companion with one idle shell")
         self.started = True
         self.control("split", "on")
         self.result["right"]["pane_id"] = wait_for(self.split_ready, 10, "split shell did not start")

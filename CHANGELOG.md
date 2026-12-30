@@ -1,5 +1,10 @@
 # Changelog
 
+## peer-chat v0.26.1 - 2026-12-30
+
+- Wait up to ten seconds for startup commands in a new companion's left pane to finish.
+  A busy or replaced pane still prevents the split.
+
 ## peer-chat v0.26.0 - 2026-12-30
 
 - Resume Claude and Codex in a new companion with `--left-resume` and `--right-resume-pane`.

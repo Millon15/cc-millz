@@ -168,7 +168,15 @@ node = json.loads(Path("node").read_text())
 with open("calls", "a") as log:
     print(json.dumps(args), file=log)
 if args[0] == "tree":
-    result = {"tree":{"workspaces":[{"sessions":[node]}]}}
+    if node.get("starting"):
+        node["starting"] = False
+        current = dict(node, foreground=["startup-command"])
+        current.pop("foregroundShell")
+        if node.get("replace"):
+            node["surfaces"] = [{"paneID":"replacement","kind":"left"}]
+    else:
+        current = node
+    result = {"tree":{"workspaces":[{"sessions":[current]}]}}
 elif args[:2] == ["window", "list"]:
     result = {"windows":[{"id":Path("window").read_text(),"open":True,"active":True}]}
 elif args[:2] == ["msg", "send"]:
@@ -226,8 +234,8 @@ class Commands(unittest.TestCase):
         return self.command("peer-chat-pair.sh", "--session", SID, "--window", WIN, "--cwd", str(self.root),
                             "--topic", "native", "--left", "claude:opus", "--right", "codex:custom", *extra, status=status)
 
-    def test_reject_non_companions_busy_or_wrong_directory_before_writes(self):
-        for field, value in (("parent", None), ("hasSplit", True), ("foreground", ["vim"]),
+    def test_reject_non_companions_or_wrong_directory_before_writes(self):
+        for field, value in (("parent", None), ("hasSplit", True),
                              ("realized", False), ("backedByZmx", False), ("cwd", "/")):
             old = self.node.copy()
             self.node[field] = value
@@ -247,6 +255,30 @@ class Commands(unittest.TestCase):
 
     def launches(self):
         return [shlex.split(cmd[cmd.index("--command")+1]) for cmd in self.calls() if "--command" in cmd][-2:]
+
+    def test_left_shell_finishes_startup_before_split(self):
+        self.node["starting"] = True
+        result, _ = self.launch_pair()
+        self.assertEqual("started", result["state"])
+        self.assertEqual("l", result["left"]["pane_id"])
+        self.assertEqual(["tree", "tree", "session"], [cmd[0] for cmd in self.calls()[:3]])
+        self.assertEqual(["split", "resize", "restart", "restart"],
+                         [cmd[1] for cmd in self.calls() if cmd[0] == "session"])
+
+    def test_busy_left_times_out_without_writes(self):
+        self.node.pop("foregroundShell")
+        self.node["foreground"] = ["vim"]
+        with patch.object(pair, "time") as clock:
+            clock.monotonic.side_effect = [0, 0, 9.9, 10]
+            result, _ = self.launch_pair(status=2)
+        self.assertIn("idle shell", result["error"])
+        self.assertEqual(["tree", "tree"], [cmd[0] for cmd in self.calls()])
+
+    def test_replacement_during_left_startup_is_refused(self):
+        self.node.update(starting=True, replace=True)
+        result, _ = self.launch_pair(status=2)
+        self.assertIn("left pane changed", result["error"])
+        self.assertEqual(["tree", "tree"], [cmd[0] for cmd in self.calls()])
 
     def test_success_needs_both_receivers(self):
         result, _ = self.launch_pair(ids=["claude-id", None, "claude-id", "codex-id"])
@@ -333,7 +365,8 @@ class Commands(unittest.TestCase):
         with patch.dict(os.environ, self.env), patch.object(mail.recipe, "AGTERMCTL", str(self.stub)), \
                 contextlib.chdir(self.root), contextlib.redirect_stdout(io.StringIO()) as output, \
                 patch.object(pair, "registration", side_effect=lambda sid, pid, agent: pid == "l"), \
-                patch.object(pair, "wait_for", side_effect=[ "r", RuntimeError("timeout") ]):
+                patch.object(pair, "time") as clock:
+            clock.monotonic.side_effect = [0, 0, 1, 1, 2, 62]
             self.assertEqual(1, pair.main(args))
         result = json.loads(output.getvalue())
         self.assertTrue(result["left"]["registered"])
