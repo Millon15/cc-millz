@@ -178,6 +178,10 @@ elif args[:2] == ["session", "split"]:
     node["surfaces"].append({"paneID":"r","kind":"right","backedByZmx":True})
     node.update(hasSplit=True, splitForegroundShell="zsh")
     result = {}
+elif args[:2] == ["session", "resize"]:
+    if Path("refuse-resize").exists():
+        sys.exit("resize refused")
+    result = {"ratio":float(args[args.index("--split-ratio")+1])}
 elif args[:2] == ["session", "restart"]:
     side = args[args.index("--pane-id")+1]
     if side == "r" and Path("fail").exists():
@@ -204,6 +208,7 @@ class Commands(unittest.TestCase):
                         AGTERM_SESSION_ID=SID, AGTERM_PANE="left", AGTERM_PANE_ID="l", PEER_CHAT_NAME="claude",
                         PEER_CHAT_TRANSPORT=str(SCRIPTS / "peer-chat.py"), PEER_CHAT_DELIVERY="mail",
                         PYTHONDONTWRITEBYTECODE="1")
+        self.env["PEER_CHAT_PEER_WIDTH"] = ""
         self.node = dict(id=SID, parent="p", cwd=str(self.root), realized=True, backedByZmx=True,
                          foregroundShell="zsh", surfaces=[dict(kind="left", paneID="l", backedByZmx=True)])
 
@@ -217,9 +222,9 @@ class Commands(unittest.TestCase):
         self.assertEqual(result.returncode, status, (result.stdout, result.stderr))
         return result
 
-    def pair(self, status=0):
+    def pair(self, *extra, status=0):
         return self.command("peer-chat-pair.sh", "--session", SID, "--window", WIN, "--cwd", str(self.root),
-                            "--topic", "native", "--left", "claude:opus", "--right", "codex:custom", status=status)
+                            "--topic", "native", "--left", "claude:opus", "--right", "codex:custom", *extra, status=status)
 
     def test_reject_non_companions_busy_or_wrong_directory_before_writes(self):
         for field, value in (("parent", None), ("hasSplit", True), ("foreground", ["vim"]),
@@ -230,16 +235,80 @@ class Commands(unittest.TestCase):
             self.node = old
         self.assertTrue(all(args[0] == "tree" for args in self.calls()))
 
-    def test_success_needs_both_receivers(self):
+    def launch_pair(self, *extra, ids=("claude-id", "codex-id"), status=0):
         self.root.joinpath("node").write_text(json.dumps(self.node))
-        args = ["--session", SID, "--window", WIN, "--cwd", str(self.root), "--topic", "t"]
+        args = ["--session", SID, "--window", WIN, "--cwd", str(self.root), "--topic", "t", *extra]
         with patch.dict(os.environ, self.env), patch.object(mail.recipe, "AGTERMCTL", str(self.stub)), \
-                contextlib.chdir(self.root), contextlib.redirect_stdout(io.StringIO()) as output, \
-                patch.object(pair, "registration", side_effect=["claude-id", None, "claude-id", "codex-id"]) as reg:
-            self.assertEqual(0, pair.main(args))
-        self.assertEqual(4, reg.call_count)
-        self.assertEqual({"state":"started", "session":SID, "left":{"harness":"claude","pane_id":"l","registered":True},
-                          "right":{"harness":"codex","pane_id":"r","registered":True}}, json.loads(output.getvalue()))
+                patch.object(mail.recipe, "STATE_DIR", str(self.root)), contextlib.chdir(self.root), \
+                contextlib.redirect_stdout(io.StringIO()) as output, contextlib.redirect_stderr(io.StringIO()) as err, \
+                patch.object(pair, "registration", side_effect=ids):
+            self.assertEqual(status, pair.main(args), (output.getvalue(), err.getvalue()))
+        return json.loads(output.getvalue()), err.getvalue()
+
+    def launches(self):
+        return [shlex.split(cmd[cmd.index("--command")+1]) for cmd in self.calls() if "--command" in cmd][-2:]
+
+    def test_success_needs_both_receivers(self):
+        result, _ = self.launch_pair(ids=["claude-id", None, "claude-id", "codex-id"])
+        self.assertEqual({"state":"started", "session":SID,
+                          "left":{"harness":"claude","pane_id":"l","registered":True,"resumed":False},
+                          "right":{"harness":"codex","pane_id":"r","registered":True,"resumed":False}}, result)
+
+    def test_resume_uses_saved_ids_in_new_panes(self):
+        self.root.joinpath("codex-old.json").write_text('{"session":"gone","pid":0,"thread":"codex-id"}')
+        result, _ = self.launch_pair("--left-resume", "claude-id", "--right-resume-pane", "old")
+        left, right = self.launches()
+        self.assertEqual(["--resume", "claude-id"], left[-2:])
+        self.assertIn("--no-daemon", right)
+        self.assertIn("AGTERM_PANE_ID=r", right)
+        self.assertEqual(["resume", "codex-id", "Reply READY and wait for peer mail. Do not start any task."],
+                         right[-3:])
+        self.assertTrue(result["left"]["resumed"])
+        self.assertTrue(result["right"]["resumed"])
+
+    def test_missing_or_invalid_record_starts_fresh_codex(self):
+        for record in (None, "bad", "{}", '{"thread":123}', '{"thread":"--last"}', '{"thread":"a/b"}'):
+            with self.subTest(record=record):
+                if record:
+                    self.root.joinpath("codex-old.json").write_text(record)
+                result, _ = self.launch_pair("--left-resume", "claude-id", "--right-resume-pane", "old")
+                self.assertTrue(result["left"]["resumed"])
+                self.assertFalse(result["right"]["resumed"])
+                self.assertIn("READY", self.launches()[1][-1])
+
+    def test_resume_rejects_invalid_selectors_before_split(self):
+        for option in ("--left-resume", "--right-resume-pane"):
+            for value in ("../old", "x" * 129, "--last", ""):
+                with self.subTest(option=option, value=value):
+                    self.pair(f"{option}={value}", status=2)
+        self.assertFalse(self.root.joinpath("calls").exists())
+
+    def test_wrong_conversation_never_confirms_resume(self):
+        self.root.joinpath("codex-old.json").write_text('{"thread":"codex-id"}')
+        for side, ids in (("left", ("other", "codex-id")), ("right", ("claude-id", "other"))):
+            with self.subTest(side=side):
+                result, _ = self.launch_pair("--left-resume", "claude-id", "--right-resume-pane", "old",
+                                             ids=ids * 2, status=1)
+                self.assertIn(side, result["error"])
+                for name in ("left", "right"):
+                    self.assertEqual(name != side, result[name]["registered"])
+                    self.assertEqual(name != side, result[name]["resumed"])
+
+    def test_width_uses_target_project_and_environment(self):
+        self.root.joinpath(".peer-chat.json").write_text('{"peer_width":41}')
+        for env, expected in (("", "0.59"), ("28", "0.72")):
+            with self.subTest(width=env):
+                self.env["PEER_CHAT_PEER_WIDTH"] = env
+                self.root.joinpath("fail").touch()
+                self.pair(status=1)
+                resize = [cmd for cmd in self.calls() if cmd[1] == "resize"][-1]
+                self.assertEqual(["--split-ratio", expected], resize[2:4])
+
+    def test_resize_refusal_only_warns(self):
+        self.root.joinpath("refuse-resize").touch()
+        result, warning = self.launch_pair()
+        self.assertEqual("started", result["state"])
+        self.assertIn("resize refused", warning)
 
     def test_partial_launch_reports_both_ids_without_typing(self):
         self.root.joinpath("fail").touch()
@@ -248,8 +317,10 @@ class Commands(unittest.TestCase):
         self.assertEqual(("l","r"), (reply["left"]["pane_id"],reply["right"]["pane_id"]))
         calls = self.calls()
         self.assertTrue(all("a socket" in args and WIN in args for args in calls))
-        self.assertEqual(["split","restart","restart"], [cmd[1] for cmd in calls if cmd[0]=="session"])
-        left, right = [shlex.split(cmd[cmd.index("--command")+1]) for cmd in calls if "--command" in cmd]
+        self.assertEqual(["split","resize","restart","restart"], [cmd[1] for cmd in calls if cmd[0]=="session"])
+        resize = next(cmd for cmd in calls if cmd[1] == "resize")
+        self.assertEqual(["--split-ratio", "0.68"], resize[2:4])
+        left, right = self.launches()
         self.assertIn("opus", left)
         self.assertFalse(any(arg.startswith("PEER_CHAT_NAME=") for arg in left))
         self.assertIn("PEER_CHAT_NAME=codex custom", right)

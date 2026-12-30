@@ -89,6 +89,7 @@ bin_copies() {
 		mailbox-chat.py "$SRC_MAIL" \
 		peer-mailbox-engine.py "$PLUGIN_ROOT/scripts/vendor/mailbox-chat.py" \
 		peer_mail.py "$PLUGIN_ROOT/scripts/peer_mail.py" \
+		peer_launch.py "$PLUGIN_ROOT/scripts/peer_launch.py" \
 		peer_pair.py "$PLUGIN_ROOT/scripts/peer_pair.py" \
 		peer-chat-pair.sh "$PLUGIN_ROOT/scripts/peer-chat-pair.sh" \
 		peer_chat_core.py "$SRC_CORE" \

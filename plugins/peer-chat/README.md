@@ -49,9 +49,18 @@ peer-chat-pair.sh --session SESSION --window WINDOW --cwd PROJECT --topic SLUG
 The launcher splits the companion, starts Claude on the left and embedded Codex on the right, and waits
 for both registrations. Optional `--left claude:MODEL` and `--right codex:MODEL` choose the models.
 Exit 2 means preflight refused. Exit 1 means inspect the partial launch before retrying.
-Both success and partial results include `registered` for each side. Check the lead before sending work.
-On exit 0 use the returned pane IDs. Send the first task separately.
-For an existing agent use `peer-chat-spawn.sh` to keep its conversation.
+The right pane gets `peer_width` from the project's `.peer-chat.json` (default 32 percent).
+`PEER_CHAT_PEER_WIDTH` overrides the file. A failed resize prints a warning and startup continues.
+
+To reopen a closed pair in a new companion, use a fresh topic slug and add either or both flags.
+
+- `--left-resume SESSION` resumes Claude's session.
+- `--right-resume-pane PANE` resumes the Codex thread saved for the old pane. A missing or invalid
+  thread record starts a fresh Codex.
+
+Both success and partial results include `registered` and `resumed` for each side. Only a registration
+matching the requested ID counts as resumed. Check the lead before sending work to the returned pane IDs.
+For an agent that still runs in a split, use `peer-chat-spawn.sh`.
 
 ## Core ideas
 

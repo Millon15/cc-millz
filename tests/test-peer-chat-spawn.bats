@@ -462,7 +462,7 @@ assert_launch_arg() {
 
 @test "spawn: a sibling paste script that fails to load reports unknown instead of a traceback" {
     mkdir -p "$TMP/plugin/scripts"
-    cp "$SPAWN" "$TMP/plugin/scripts/peer-chat-spawn.sh"
+    cp "$SPAWN" "$PLUGIN/scripts/peer_launch.py" "$TMP/plugin/scripts/"
     printf 'import re\nre.compile("(")\n' > "$TMP/plugin/scripts/peer-chat-paste.py"
     set_pair claude codex
     run bash "$TMP/plugin/scripts/peer-chat-spawn.sh"

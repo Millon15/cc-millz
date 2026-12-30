@@ -15,11 +15,8 @@ import tempfile
 import time
 
 
-class Failure(Exception):
-    def __init__(self, message, status=1, recoverable=False):
-        super().__init__(message)
-        self.status = status
-        self.recoverable = recoverable
+sys.path.insert(0, str(Path(sys.argv[1]).resolve().parent))
+from peer_launch import Failure, RESUME_ID, peer_width, read_profile, repo_root, resolve_value, split_ratio
 
 
 @dataclass(frozen=True)
@@ -41,7 +38,6 @@ class Peer:
 
 
 PEER_FORMS = 'claude | codex | <h>:<model> | <h>(<model>)'
-RESUME_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}')
 
 
 def arguments():
@@ -73,34 +69,6 @@ def arguments():
         args.harness = harness
         args.model = args.model if args.model is not None else model
     return args
-
-
-def repo_root():
-    probe = subprocess.run(['git', 'rev-parse', '--show-toplevel'], capture_output=True, text=True)
-    return Path(probe.stdout.strip()) if probe.returncode == 0 else Path.cwd()
-
-
-def read_profile():
-    path = repo_root() / '.peer-chat.json'
-    if not path.exists():
-        return None, {}
-    try:
-        data = json.loads(path.read_text())
-        if not isinstance(data, dict):
-            raise ValueError('expected an object')
-        return str(path), data
-    except (OSError, ValueError) as error:
-        raise Failure(f'unparseable {path}: {error}', 2) from error
-
-
-def resolve_value(profile, key, env, default, cli=None):
-    if cli is not None:
-        return cli, f'detected:cli:{key}'
-    if os.environ.get(env):
-        return os.environ[env], f'detected:env:{env}'
-    if key in profile:
-        return profile[key], 'profile'
-    return default, 'default'
 
 
 def resolve_peer(profile, args):
@@ -146,8 +114,7 @@ def resolve_config(args):
              for name in ('claude', 'codex')]
     specs += [('peer_args', 'PEER_CHAT_PEER_ARGS', [], None),
               ('codex_mode', 'PEER_CHAT_CODEX_MODE', 'embedded', None),
-              ('start_timeout', 'PEER_CHAT_START_TIMEOUT', 30, None),
-              ('peer_width', 'PEER_CHAT_PEER_WIDTH', 32, None)]
+              ('start_timeout', 'PEER_CHAT_START_TIMEOUT', 30, None)]
     for key, env, default, cli in specs:
         values[key], sources[key] = resolve_value(profile, key, env, default, cli)
     values['peer_fallback'], sources['peer_fallback'] = resolve_value(
@@ -157,9 +124,9 @@ def resolve_config(args):
             values['peer_args'] = json.loads(values['peer_args'])
         except ValueError as error:
             raise Failure('PEER_CHAT_PEER_ARGS must be a JSON string array', 2) from error
+    values['peer_width'], sources['peer_width'] = peer_width(profile)
     validate_config(values)
     values['start_timeout'] = int(values['start_timeout'])
-    values['peer_width'] = int(values['peer_width'])
     return Config(path, values, sources)
 
 
@@ -206,9 +173,6 @@ def validate_config(values):
     timeout = values['start_timeout']
     if isinstance(timeout, bool) or not str(timeout).isdigit() or int(timeout) < 1:
         raise Failure('start_timeout must be a positive whole number of seconds', 2)
-    width = values['peer_width']
-    if isinstance(width, bool) or not re.fullmatch(r'[0-9]{1,2}', str(width)) or not 5 <= int(width) <= 95:
-        raise Failure('peer_width must be a whole percentage from 5 to 95', 2)
     for harness in ('claude', 'codex'):
         command = values[f'{harness}_command']
         if not valid_text(command) or any(c.isspace() for c in command):
@@ -380,9 +344,9 @@ class Terminal:
             self.size_new_peer_pane()
 
     def size_new_peer_pane(self):
-        caller_share = (100 - self.config['peer_width']) / 100
+        caller_share = split_ratio(self.config['peer_width'])
         try:
-            self.ctl('session', 'resize', '--split-ratio', f'{caller_share:.2f}', '--target', self.session)
+            self.ctl('session', 'resize', '--split-ratio', caller_share, '--target', self.session)
         except Failure as error:
             print(f'peer-chat-spawn: the peer pane keeps the default width: {error}', file=sys.stderr)
 

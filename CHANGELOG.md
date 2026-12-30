@@ -1,5 +1,11 @@
 # Changelog
 
+## peer-chat v0.26.0 - 2026-12-30
+
+- Resume Claude and Codex in a new companion with `--left-resume` and `--right-resume-pane`.
+  The pair command reports which saved conversations registered again.
+- Use the same `peer_width` setting for both launchers. New pairs default to 68% left and 32% right.
+
 ## peer-chat v0.25.1 - 2026-12-30
 
 - Check the sender against the opposite live pane before delivering peer-labelled mail to Claude or Codex.
