@@ -8,6 +8,8 @@ import json
 import os
 import re
 import shlex
+import shutil
+import subprocess
 import sys
 import tempfile
 from datetime import datetime, timezone
@@ -59,7 +61,7 @@ def read_run(folder: Path) -> dict:
     return run
 
 
-def start(folder: Path, run: dict, task: str) -> None:
+def start(folder: Path, run: dict, task: str, *, full=False) -> None:
     if run and run.get("state") != "finished":
         raise ValueError("A run is active. Finish it before starting another.")
     if run:
@@ -69,8 +71,45 @@ def start(folder: Path, run: dict, task: str) -> None:
             if source.exists():
                 publish(archive / name, source.read_text(encoding="utf-8"))
     publish(folder / "decisions.jsonl", "")
-    save(folder, dict(schema=1, session=folder.name, task=task, cwd=os.getcwd(),
-                      started_at=now(), state="active", waiting=None))
+    active = dict(schema=1, session=folder.name, task=task, cwd=os.getcwd(),
+                  started_at=now(), state="active", waiting=None)
+    if full:
+        active["full"] = True
+    save(folder, active)
+
+
+def hub(folder: Path, action: str, *args: str) -> str:
+    command = ["hub", "autopilot", action, *args, "--conversation", folder.name]
+    try:
+        result = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise RuntimeError(f"hub {action} unavailable") from error
+    if result.returncode:
+        raise ValueError(f"hub refused {action}")
+    return result.stdout.strip()
+
+
+def activate_full(folder: Path, run: dict, token: str) -> None:
+    if run.get("state") == "active" and run.get("full"):
+        raise ValueError("Full is already on.")
+    task = require_text(hub(folder, "claim", token), "task")
+    if len(task.splitlines()) != 1:
+        raise ValueError("expected one task line")
+    if run.get("state") == "active":
+        hub(folder, "on", token)
+        save(folder, dict(run, full=True))
+        print("Full is on for the existing run. Continue the current task.")
+        return
+    start(folder, run, task, full=True)
+    try:
+        hub(folder, "on", token)
+    except (ValueError, RuntimeError):
+        save(folder, dict(read_run(folder), state="finished"))
+        raise
+    print(RULES)
+    print("The user chose Full. Continue the active run at step 2 of", Path(__file__).resolve().parents[1] / "commands/autopilot.md")
+    print("Run each verb with", CALL)
+    print("Task:", task)
 
 
 def require_text(value, field: str) -> str:
@@ -148,6 +187,11 @@ def finish(folder: Path, run: dict, summary: dict) -> None:
     page = folder / "report.html"
     publish(page, report.build(run, decisions(folder), summary))
     save(folder, dict(run, state="finished", waiting=None))
+    if run.get("full"):
+        try:
+            hub(folder, "off")
+        except (ValueError, RuntimeError):
+            print("autopilot: finished locally but could not notify the hub", file=sys.stderr)
     print(page)
 
 
@@ -193,8 +237,21 @@ def permission(event: dict) -> None:
     print(json.dumps({"hookSpecificOutput": dict(hookEventName="PermissionRequest", decision=deny)}))
 
 
+def register_full(folder: Path, event: dict) -> None:
+    if event.get("agent_id") or os.getenv("PEER_CHAT_NAME") or not event.get("source"):
+        return
+    if not os.getenv("AGTERM_PANE_ID") or not shutil.which("hub"):
+        return
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    binding = dict(script=str(Path(__file__).resolve()), session=os.getenv("AGTERM_SESSION_ID"),
+                   pane=os.environ["AGTERM_PANE_ID"], pid=os.getppid())
+    publish(folder / "reader.json", json.dumps(binding))
+
+
 def hook(kind: str, event: dict) -> None:
     folder = directory(event.get("session_id"))
+    if kind == "session-start":
+        register_full(folder, event)
     run = read_run(folder)
     if run.get("state") != "active":
         return
@@ -231,7 +288,25 @@ def execute(folder: Path, verb: str, arg: str, data: dict) -> int:
     return 0
 
 
+def full_from_letter() -> int:
+    if os.environ.get("PEER_CHAT_NAME") or not all(os.environ.get(name) for name in (
+        "AGTERM_SOCKET", "AGTERM_WINDOW_ID", "AGTERM_SESSION_ID", "AGTERM_PANE_ID"
+    )):
+        raise ValueError("Full needs the lead pane")
+    token = sys.stdin.read(257)
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", token):
+        raise ValueError("invalid activation")
+    folder = directory(os.environ.get("CLAUDE_CODE_SESSION_ID"))
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (folder / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        activate_full(folder, read_run(folder), token)
+    return 0
+
+
 def main(args: list) -> int:
+    if args == ["hub-start"]:
+        return full_from_letter()
     if args[:1] == ["hook"]:
         if len(args) == 2:
             event = json.load(sys.stdin)

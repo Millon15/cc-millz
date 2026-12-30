@@ -9,6 +9,18 @@ Vendored from https://github.com/umputun/agterm/tree/8c24b90262e929fd500fa648555
 | skills/peer-chat/SKILL.md | SKILL-claude.md + SKILL-codex.md | merged into one body for every harness; added: spawn step, Message shape, Asks, Artifacts, Proofs, Organizing the work | |
 | scripts/peer-chat.py, scripts/peer-chat-paste.py, scripts/peer-chat-spawn.sh, scripts/peer-chat-install.sh | (none) | local; peer-chat.py adapts the engine to pane identity | |
 
+## Mailbox transport
+
+The file supplied for this build comes from [umputun/agterm, two-agent-mailbox-chat](https://github.com/umputun/agterm/tree/master/cookbook/two-agent-mailbox-chat).
+It uses the [MIT license](scripts/vendor/LICENSE.agterm). The digest below pins the supplied copy.
+Keep local changes in `shared/peer-chat/peer_mail.py` and the `scripts/mailbox-chat.py` entry point.
+
+| local file | upstream file | how | sha256 |
+| --- | --- | --- | --- |
+| scripts/vendor/mailbox-chat.py | mailbox-chat.py | verbatim | 7d8c62e77c996ae1336bb24ecf6d19ddb5ca91141b87aae5fa356d3f9bfc1a80 |
+
+## Original two-agent-chat adapter
+
 Re-sync: `bash scripts/sync-upstream.sh`, then fold `upstream/*.md` into the one skill body
 and delete `upstream/`. `tests/test-peer-chat-upstream.bats` fails until the sha256 column
 matches the files.

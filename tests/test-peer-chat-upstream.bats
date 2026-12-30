@@ -34,6 +34,12 @@ pinned_sha256() { # pinned_sha256 <local file column>
     assert_not_contains "${output}" "FAILED"
 }
 
+@test "upstream: the mailbox recipe matches the SHA-256 pin" {
+    pinned="$(pinned_sha256 scripts/vendor/mailbox-chat.py)"
+    [ -n "$pinned" ]
+    [ "$(shasum -a 256 "$PLUGIN/scripts/vendor/mailbox-chat.py" | cut -d' ' -f1)" = "$pinned" ]
+}
+
 @test "upstream: the vendored engine matches the sha256 UPSTREAM.md pins" {
     pinned="$(pinned_sha256 scripts/vendor/peer-chat.py)"
     [ -n "${pinned}" ]

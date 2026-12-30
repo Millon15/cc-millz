@@ -130,10 +130,10 @@ def render(data):
     template = replace_once(template, charset, charset + "\n" + CSP)
     template = replace_once(template, rules, rules + "\n" + IMAGE_TEXT)
     template = replace_once(template, "/*__WEBREV_SHARED__*/", script)
-    with tempfile.TemporaryDirectory() as directory:
-        private = Path(directory) / "page.html"
-        private.write_text(template, encoding="utf-8")
-        return webrev.fill_template(private, "Ask Claude", "", data)
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".html") as private:
+        private.write(template)
+        private.flush()
+        return webrev.fill_template(Path(private.name), "Ask Claude", "", data)
 
 
 def build(tool_input: dict, project: str) -> AskPage:

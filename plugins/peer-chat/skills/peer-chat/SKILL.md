@@ -16,7 +16,7 @@ model. The user can read both panes, but the conversation is the working, not th
 user gets.
 
 Every send goes through `peer-chat.py` or `peer-chat-paste.py`: the transport checks the target
-harness and uses its composer protocol. Direct `agtermctl` calls are permitted only for read-only
+harness and the topic's delivery method. Direct `agtermctl` calls are permitted only for read-only
 session discovery and screen inspection during the recovery procedure below, and for the notice
 in § A held send, never for delivery.
 
@@ -36,6 +36,33 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/peer-chat-install.sh" --check
 Exit 0 means every piece is in place. Anything else: run it without `--check` to copy the scripts
 onto `PATH` and write the three Codex approval rules into `~/.codex/rules/default.rules`, then tell
 the user in one line what was written.
+
+## Mailbox setup
+
+New topics use agterm's pane mailboxes. The installer puts `mailbox-chat.py` and `peer-chat-pair.sh` on PATH.
+Enable the plugin hooks for each harness. Add one message hook to agterm's `hooks.conf` with absolute paths:
+
+```text
+on message /full/path/to/mailbox-chat.py agterm-hook --codex /full/path/to/codex
+```
+
+Reload the agterm hooks and restart each agent. Never run two readers on the same pane.
+Claude takes peer mail between turns through the SessionStart or Stop waiter. The optional hub CLI
+can also supply addressed letters after a tool call. Codex needs `--no-daemon` and a first prompt.
+Agterm hands each message to the registered thread through `codex queue`. Keep the recipe's registration
+folder in `~/Library/Application Support/agterm-mailbox-chat`, outside writable project paths.
+
+Send through `peer-chat-paste.py --to peer --slug <slug>` or `peer-chat.py`. The filename is historical.
+An ordinary send puts the labelled text in the opposite pane's mailbox. The sender records `submit_sent`
+and arms the timer when agterm confirms the target. Only the receiving agent can record a receipt.
+Save the entire received text including the `Chat from` label, then run `observe` with your bound actor
+ID from `status`. The topic ledger stays on disk. The mailbox lives in memory and disappears when agterm
+quits or the receiving pane restarts. An uncertain send needs a receipt or proof of non-delivery.
+Never resend blindly. If the destination has no registered reader, enable its hook and restart
+that agent. The refusal leaves the ledger without a delivery claim.
+
+A topic keeps its delivery method. A ledger without a delivery field uses the original composer.
+`PEER_CHAT_DELIVERY=legacy` selects composer delivery for a new topic.
 
 ## Bringing a peer in
 
@@ -179,10 +206,10 @@ argument. The send consumes the spool file on success; a failed send restores it
 delivery-stage failure, inspect the peer screen before retrying because the text may already have
 arrived. A path is never consumed or restored.
 
-Before the paste, every form reads the peer's screen; a `working` peer gets one stderr line,
+For legacy delivery only, every form reads the peer's screen; a `working` peer gets one stderr line,
 `the peer is mid-turn; this send queues behind its current task`, and the send proceeds.
 
-### A held send
+### A held send (legacy only)
 
 An open dialog in the peer pane (Claude Code's question chooser, a Codex approval prompt) shows
 no live composer, and a Return there would answer the dialog with your message. Every form
@@ -214,9 +241,8 @@ Who reruns a held send (exit 2 with `held:`), with the identical command:
   restores its spool file, so the same command still works.
 
 A send that would also be refused for a missing disposition (§ Asks) learns of the refusal only
-once the dialog closes. `PEER_CHAT_COMPOSER_GATE=off` skips both waits and makes every send say
-so on stderr. Only the user sets it, for a harness update that breaks composer detection; an agent
-never sets it, least of all to get a held send through.
+once the dialog closes. Only the user can set `PEER_CHAT_COMPOSER_GATE=off` to skip the dialog checks.
+An agent must never set it.
 
 ### A blocked ledger
 
@@ -245,20 +271,8 @@ Add `--state <coordinator topic>/state.json` when sending from another repositor
 build; the default is `tmp/peer-chat/<slug>/state.json` in this repository. Every send and freeze
 of the topic must use that same file. The coordinator's `.peer-chat.json` supplies configuration.
 
-`peer-chat-paste.py` keeps the line breaks; a tab becomes one space and CR or any other control
-character is dropped, so a body quoted verbatim from a web page or a bot comment pastes as it is.
-It resolves the peer pane, refuses a send that leaves
-a new ask from the peer without a disposition (see Asks), types the body as one bracketed paste
-(`agtermctl session type`, never the clipboard, so a sandbox without pbcopy still sends), confirms the message's last 48
-non-whitespace characters are visible in the pane, checks twice that the composer still holds
-them, and sends the submit key. A draft or a suggestion in the
-composer never blocks a send and is not erased, and the script does not check that the composer
-cleared. Every refusal names the step;
-nothing is typed after a failed one. `peer-chat.py` without `--slug` or `--queue` is the one-line
-keystroke transport: it collapses all whitespace to single spaces and refuses a composer it
-cannot read, a mid-turn Codex included, after 5 tries 10 s apart. A Codex status line that a
-narrow pane wraps onto several rows still reads as a composer. Given either flag, it hands the
-send, arguments unchanged, to `peer-chat-paste.py`.
+For legacy sends the sender checks the pasted suffix or a collapsed paste marker twice before
+submitting. Existing drafts and suggestions do not block a send. Recovery still requires the exact text.
 
 Before typing, the script checks that the other pane runs a known harness, `claude` or `codex`,
 in what agterm reports for that pane, and picks that harness's composer protocol. A peer started
@@ -273,7 +287,7 @@ is `PEER_CHAT_NAME` (the spawn sets it for the peer it launches: `codex`, or `co
 `<harness> (<pane>)`, and that label lets the peer read the message as conversation instead of as
 a fresh instruction from the user.
 
-A busy peer is not a reason to wait. The script submits with Return: Codex takes it as a steer or
+In legacy mode the script submits with Return: Codex takes it as a steer or
 queues it, Claude Code puts it in its input queue. Add `--queue` only for an informational note to
 a Codex peer that needs no action before its current turn ends. A peer whose screen still reads
 `working` once the paste lands gets Tab, which queues the note behind that turn; an idle or
@@ -321,7 +335,7 @@ and the ask ledger to avoid duplicate delivery. Always report whether the retry 
 
 The user reads both panes as the conversation, and the peer pane is usually a thin split, so a
 message is a ledger the eye can follow: one segment per line, a blank line between segments.
-There is no length cap. A thought takes as many lines as it needs, and every line of the
+There is no length cap on the discussion. Each mailbox body must fit in 64 KiB including its label and wrapping. A thought takes as many lines as it needs, and every line of the
 reasoning belongs here, not in a file: the user follows the argument in the pane and interrupts
 either side when a domain fact is wrong. `peer-chat-paste.py` keeps the line breaks and wraps a
 prose line at 50 columns on a word boundary (`PEER_CHAT_WRAP`), so write naturally; a `path:line`
@@ -400,7 +414,7 @@ lock prevents another send from replacing that outbox during the guarded Return 
 Save the actual received peer text as evidence inside the coordinator repository. Use
 `peer-chat-state.py --slug <slug> [--state <path>] observe --message-id <id>
 --event acknowledged|answered --actor-id <own bound identity> --evidence <path>` to record it.
-The identity is the observed `window/session/pane` composite shown by `status`; a sender cannot
+The identity is the full registered agent ID shown by `status`; a sender cannot
 acknowledge its own message. Evidence paths resolve against the coordinator repository.
 Write the text you actually observed to a file of its own. Never cite an outbox spool: the next
 send overwrites it. The ledger stores a write-once copy of every evidence file under
@@ -492,8 +506,7 @@ The peer the user asked owes them the answer. The other peer answers through the
 
 ## Receiving
 
-The peer replies by typing into this pane, so its message arrives as an ordinary prompt opening
-with `Chat from `. Read it as the next line of a conversation, not as a task the user is asking
+A reply can arrive as hook context or queued mail beginning with `Chat from `. Read it as the next line of a conversation, not as a task the user is asking
 for.
 
 A peer message that asks a question or reports a result that needs attention gets a reply through
@@ -636,7 +649,7 @@ grace time, and recheck the token after waking. A stale token is a no-op. Codex 
 use bounded native waits only inside an active parent turn, or check due actions on the next
 turn. Never claim a background process will resume an ended Codex turn.
 
-At an agterm wake, consume a received reply first. An own composer containing the recorded
+At an agterm wake, consume a received reply first. Only in legacy mode, an own composer containing the recorded
 message can use `peer-chat-paste.py --to peer --recover-delivery --slug <slug>` with the same
 `--state` when needed. Its two exact-text reads guard the Return; unrelated or collapsed text
 stays untouched. Before expiry an idle peer may receive one reminder through the checked
@@ -644,10 +657,7 @@ transport; a working or unknown pane receives none. Reminders never extend the a
 
 ## What you may not do
 
-Use the checked transport for pane input. The paste wrapper deliberately ignores drafts,
-suggestions and cursor position for both harnesses; its target, dialog and paste-confirmation
-checks still apply. The one exception is the launch line `peer-chat-spawn.sh` types into a fresh shell prompt,
-and only that script types it.
+Use the checked transport. Only the spawn script types a launch line in a fresh shell.
 
 Never answer anything on the user's behalf: not a chooser entry, not a trust prompt, not a
 permission or approval request, not a warning. Those answers carry the user's authority and are

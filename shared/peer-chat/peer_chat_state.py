@@ -799,9 +799,10 @@ def observe(
 ) -> dict:
     with store.mutate() as state:
         proof, publish = staged_evidence(state, evidence, store.path.parent)
+        record = message(state, message_id)
         result = observe_in(
             state,
-            message(state, message_id),
+            record,
             event,
             proof,
             actor,
@@ -962,6 +963,8 @@ def observe_in(
     disowned = recipient_disowns(state, record, event, actor)
     if not disowned:
         require_actor(state, record, event, actor)
+    if event == "submit_sent" and record["state"] in PEER_EVENTS and record["submitted_at"]:
+        return {**record, "replayed": True}
     replay = replayed_event(record, event, actor, proof, by)
     if replay:
         return replay
@@ -969,6 +972,15 @@ def observe_in(
         return record_recipient_failure(record, proof, actor, moment)
     if event == "superseded":
         return record_superseded(state, record, proof, actor, by, moment)
+    if state["transport"] == "agterm" and event in PEER_EVENTS and not record["submitted_at"]:
+        target = state["participants"][record["recipient"]]
+        require(record.get("recipient_binding") == {"agent_id": actor, "generation": target["generation"]},
+                "receipt belongs to another generation")
+        require(record["state"] in ("pasted", "uncertain"), "receipt before handoff")
+        apply_event(state, record, "submit_sent", moment)
+        record["state"] = "submit_sent"
+        record["events"].append(dict(event="submit_sent", actor=None, evidence=proof,
+                                     at=stamp(moment), via="recipient"))
     late = event in SUBMIT_EVENTS and record["state"] in PEER_EVENTS
     allowed = TRANSITIONS[state["transport"]].get(record["state"], set())
     require(

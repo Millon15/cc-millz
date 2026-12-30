@@ -18,6 +18,7 @@ adds the build flow; where the two disagree, the skill wins.
 
 1. `Skill(skill="peer-chat:peer-chat")`, then its Preflight.
 2. Peer: the skill's spawn step with `<peer>` and `--topic-dir <topic dir>`, the directory of the `state.json` every send of this topic uses, its model mapped as the skill's § Bringing a peer in says. `"state":"already"` is fine, except for a model the user named: the skill's restart rule applies. A reused peer gets no topic grant (§ A blocked ledger).
+3. Check the topic delivery method before sending. New topics use registered mailboxes. A mailbox submission is not a receipt. Use observe with evidence from the receiver. A ledger with no delivery field uses the original composer.
 
 ## Input
 

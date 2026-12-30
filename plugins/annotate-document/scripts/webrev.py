@@ -39,7 +39,18 @@ def main():
         def review_document(file, options):
             if not options.fit and not options.render:
                 enable_graphics(webrev)
-            return review(file, options)
+            remember = webrev.remember_page
+
+            def opened(page_id, record):
+                from hub_review import register
+                remember(page_id, record)
+                register(Path(record.page_file), page_id, options.pane or "session")
+
+            webrev.remember_page = opened
+            try:
+                return review(file, options)
+            finally:
+                webrev.remember_page = remember
 
         webrev.review = review_document
     return webrev.main()

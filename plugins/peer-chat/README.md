@@ -4,9 +4,51 @@
     codex plugin add peer-chat@cc-millz         # Codex
     bash ~/.claude/plugins/cache/cc-millz/peer-chat/*/scripts/peer-chat-install.sh
 
-Two coding agents hold a conversation in one agterm split, each typing into the other's composer: Claude Code and Codex, two Claudes, or two Codexes, any model on either side. You read both halves without relaying anything by hand. The value is disagreement: a second agent with its own context attacks the first one's reasoning, and what comes back is a located disagreement or a checked fact.
+Two coding agents hold a conversation in one agterm split, using registered pane mailboxes: Claude Code and Codex, two Claudes, or two Codexes, any model on either side. You read both halves without relaying anything by hand. The value is disagreement: a second agent with its own context attacks the first one's reasoning, and what comes back is a located disagreement or a checked fact.
 
 ⚠️ **Requires** the [agterm](https://agterm.com/) terminal 0.44.1+ (macOS), `python3` 3.10+, `jq`, and the `claude` or `codex` CLI for each side. Outside agterm nothing is typed: sends and the spawn refuse, while `peer-chat-spawn.sh --explain` and the installer still work.
+
+## Mailbox setup
+
+New topics use agterm's pane mailboxes. The installer puts `mailbox-chat.py` and `peer-chat-pair.sh` on PATH.
+Enable the plugin hooks for each harness. Add one message hook to agterm's `hooks.conf` with absolute paths:
+
+```text
+on message /full/path/to/mailbox-chat.py agterm-hook --codex /full/path/to/codex
+```
+
+Reload the agterm hooks and restart each agent. Never run two readers on the same pane.
+Claude takes peer mail between turns through the SessionStart or Stop waiter. The optional hub CLI
+can also supply addressed letters after a tool call. Codex needs `--no-daemon` and a first prompt.
+Agterm hands each message to the registered thread through `codex queue`. Keep the recipe's registration
+folder in `~/Library/Application Support/agterm-mailbox-chat`, outside writable project paths.
+
+Send through `peer-chat-paste.py --to peer --slug <slug>` or `peer-chat.py`. The filename is historical.
+An ordinary send puts the labelled text in the opposite pane's mailbox. The sender records `submit_sent`
+and arms the timer when agterm confirms the target. Only the receiving agent can record a receipt.
+Save the entire received text including the `Chat from` label, then run `observe` with your bound actor
+ID from `status`. The topic ledger stays on disk. The mailbox lives in memory and disappears when agterm
+quits or the receiving pane restarts. An uncertain send needs a receipt or proof of non-delivery.
+Never resend blindly. If the destination has no registered reader, enable its hook and restart
+that agent. The refusal leaves the ledger without a delivery claim.
+
+A topic keeps its delivery method. A ledger without a delivery field uses the original composer.
+`PEER_CHAT_DELIVERY=legacy` selects composer delivery for a new topic.
+
+### Start a pair in a new companion
+
+The caller creates a companion under its project. Wait for a single idle Live shell before running:
+
+```bash
+peer-chat-pair.sh --session SESSION --window WINDOW --cwd PROJECT --topic SLUG
+```
+
+The launcher splits the companion, starts Claude on the left and embedded Codex on the right, and waits
+for both registrations. Optional `--left claude:MODEL` and `--right codex:MODEL` choose the models.
+Exit 2 means preflight refused. Exit 1 means inspect the partial launch before retrying.
+Both success and partial results include `registered` for each side. Check the lead before sending work.
+On exit 0 use the returned pane IDs. Send the first task separately.
+For an existing agent use `peer-chat-spawn.sh` to keep its conversation.
 
 ## Core ideas
 
@@ -16,12 +58,12 @@ Two coding agents hold a conversation in one agterm split, each typing into the 
   the skill is missing or another host started the design.
 
 - **Equal peers, one skill.** Both panes load the same `skills/peer-chat/SKILL.md`; neither side is special, and the pair can be `claude:opus` + `claude:fable`, `codex:gpt-5.6-sol` + `codex:gpt-6-astra`, or any mix. A participant is a pane slot (`left` / `right`); the peer is the other slot.
-- **Vendored engine, local adapter.** `scripts/vendor/peer-chat.py` and its 199 tests are umputun's [two-agent-chat](https://github.com/umputun/agterm/tree/master/cookbook/two-agent-chat) recipe, byte for byte, pinned by sha256 in `UPSTREAM.md`. Upstream pairs Claude with the left pane and Codex with the right; `scripts/peer-chat.py` drops that pairing by building the engine's profile from the pane slots and from the harness it finds running in the target pane.
+- 📬 **Mailbox delivery.** The plugin ships umputun's [mailbox recipe](https://github.com/umputun/agterm/tree/master/cookbook/two-agent-mailbox-chat) verbatim. [UPSTREAM.md](UPSTREAM.md) records the license and digest.
 - **Either agent brings the peer in.** `peer-chat-spawn.sh` works from either pane: it opens the other pane, types exactly one short launch line, `/bin/sh <private launcher>`, whose script holds the full command with the pane's session context (macOS drops a line typed past 1024 bytes before the shell is ready), and waits until agterm reports the requested harness and its composer shows; a harness still running without a composer at `start_timeout` (a trust or login prompt, or a chooser such as Codex's hooks review) or behind an unreadable screen reports `started` with `peer_turn` `unknown`. The default peer is `codex` with the model its own config sets; `claude`, `'codex(gpt-5.6-sol)'`, `claude:fable` or `--harness codex --model gpt-5.6-sol` pick another. `/peer-chat codex(sol-6.1)` names the peer when invoking the skill; the calling agent maps a shorthand model to a real id, and the script passes it verbatim. A peer that cannot start (executable missing, never appears, exits before its composer shows, or the other harness already sits in the pane) falls back to the other harness, with no model, and the result says `fallback_from`. Every later keystroke goes through `peer-chat.py`'s checks.
 - **The peers organize the work.** There is no fixed writer, reviewer or lead. Before editing, the peers agree who owns which files or which worktree; disjoint owners are fine, overlapping writes need an explicit release and acceptance, and no peer agreement widens what the user authorized.
-- **A ledger the user can follow in a thin pane, at any length.** Every message is an emoji ledger, one segment per line: `🎯` claim, `🔎` evidence as `path:line` or a proof path, `📎` an artifact with how to run it and what it showed, `❓` a question. There is no line or character cap: `peer-chat-paste.py` carries the line breaks (one bracketed paste typed through `agtermctl session type`, never the clipboard, so a sandboxed Codex sends too; a draft or suggestion in the composer never blocks it, and an open dialog in the peer pane holds the send until it closes) and wraps prose at 50 columns on a word boundary.
+- **Messages stay readable.** The sender wraps prose at 50 columns by default and preserves line breaks. The full peer message travels through agterm. Only hub letters carry an ID alone.
 - **Every thought in the chat, only artifacts in files.** Scripts, outputs, queries, HTML and fixtures go to `tmp/peer-chat/<slug>/` under the repo root as `NN-<pane>-<what>.<ext>`; both agents write there and the record outlives the session. Reasoning never goes to a `.md` or `.txt`.
-- **An ask ledger the script enforces.** `peer-chat-paste.py --slug <topic>` stamps every `❓` with an id named after the asker's pane (`#left-004`) and records it in `tmp/peer-chat/<topic>/asks.tsv`. The peer's next send must carry `answered`, `deferred(<when>)` or `declined(<why>)` for each new ask, or it is refused; a deferral older than 20 minutes comes back as `overdue:`. Ledgers from before pane ids keep their `#claude-NNN` / `#codex-NNN` ids, read as left / right.
+- **An ask ledger the script enforces.** `peer-chat-paste.py --slug <topic>` stamps every `❓` with an id named after the asker's pane (`#left-004`) and records it in `tmp/peer-chat/<topic>/state.json`. The peer's next send must carry `answered`, `deferred(<when>)` or `declined(<why>)` for each new ask, or it is refused; a deferral older than 20 minutes comes back as `overdue:`. Ledgers from before pane ids keep their `#claude-NNN` / `#codex-NNN` ids, read as left / right.
 - **Positions are checked, and reversals are named.** A peer's claim is accepted only as `accepted: "<their words>"; checked <path:line>`; a dropped position is announced as `🎯 I said X; Y is right because Z`; "fixed" is claimed only by quoting the re-run of the peer's own proof.
 - **Proofs beat agreed readings.** A disputed claim about runtime behaviour gets a proof before the next send: `/plan:research` (plugin `plan@cc-millz`) or `plan-research.sh`; `plan-research.sh --slug <s> --verify <n>` re-runs a proof against its `proof.json` contract.
 - **No prompt is ever answered for you.** Trust dialogs, login, permission requests and choosers are the user's; the skill stops and reports.
@@ -39,15 +81,24 @@ own configuration.
 |-----------|---------|-------------|
 | skill | `peer-chat` | 🗣️ one body for every harness: preflight, spawn, send, receive, organizing the work, manners |
 | skill | `/peer-chat:build` | 🏗️ implement a proposed design with the peer: pin it to a file, two lanes with disjoint files and written contracts, explicit acceptance before edits, frozen review targets, every acceptance check recorded, commits under the project's policy |
-| script | `scripts/peer-chat.py` | 📨 the adapter: resolves the peer pane and its harness, labels the sender, hands delivery to the engine; one line; a send with `--slug` or `--queue` goes to the paste sender instead |
+| script | `scripts/peer-chat.py` | 📨 Resolve the destination and route sends through the tracked mailbox sender |
 | script | `scripts/vendor/peer-chat.py` | 🧱 the vendored engine: composer and caret checks, 197-byte marked events, submit confirmation |
-| script | `scripts/peer-chat-paste.py` | 📄 the multi-line send: resolves the peer, enforces the ask ledger (`--slug`), waits out a dialog in the peer pane (`--wait`, exit 2 and one notice when it outlasts the budget), wraps prose, bracketed paste, confirms the tail in the composer, submits |
+| script | `scripts/peer-chat-paste.py` | prepares tracked mail and handles legacy paste recovery |
+| script | `scripts/mailbox-chat.py` | 📬 Run the upstream recipe with the shared Claude reader in `peer_mail.py` |
+| script | `scripts/peer-chat-pair.sh` | 🪟 Start two agents in a fresh Live companion |
 | skill | `/peer-chat:design` | 💬 review an immutable proposal in the bundled webrev page and decide whether to build |
 | script | `scripts/peer-chat-review-page.py` | save validated answers to `NN-user-comments-vN.json` and resume an interrupted review with `--wait` |
 | script | `scripts/peer-chat-spawn.sh` | 🪟 open the other pane and start any harness + model; falls back to the other harness when the requested one cannot start (`--fallback`, `--no-fallback`); `--restart` relaunches the peer after an update; `--resume <id|last>` brings back a saved peer session with its context; `--explain` prints the resolved config |
 | script | `scripts/peer-chat-install.sh` | 🔧 copy the adapter, engine and paste sender onto PATH and write the three Codex approval rules; `--check` reports |
 | script | `scripts/sync-upstream.sh` | 🔄 re-vendor from umputun/agterm, re-pin the sha256 and stage upstream's skill files for a hand merge |
 | hook | `SessionStart` | 🔔 `scripts/session-start-peer.sh agterm` injects the peer-mode directive on startup, resume, clear and compact. Opt-in through `~/.claude/peer-chat.mode`; text only, it never opens a pane |
+
+## Optional hub commands
+
+The Claude reader recognizes anonymous letters with an ID. It calls `hub letter` for the current
+conversation. Only a successful retrieval can pass a Full click to the autopilot plugin loaded
+for this pane. A failed claim leaves the run off. The review launcher also registers open proposal
+pages with `hub page`. Ordinary peer messages work without either companion plugin.
 
 ## Review a proposal
 
@@ -69,7 +120,7 @@ review failure. Only a validated result with `clean: true` can authorize Build t
 
 ## Peer mode on every session
 
-Installing the plugin changes no session. To start every interactive `claude` or `codex` inside agterm in peer mode, without typing `/peer-chat`, write the marker file:
+The peer-mode directive is optional. To start every interactive `claude` or `codex` inside agterm in peer mode, without typing `/peer-chat`, write the marker file:
 
     echo agterm > ~/.claude/peer-chat.mode
 
@@ -122,12 +173,12 @@ The harness and the model resolve as one pair:
 
 `peer-chat.py` reads `AGTERM_PANE`, `AGTERM_SESSION_ID`, `AGTERM_WINDOW_ID`, `PEER_CHAT_NAME` (the sender name in the `Chat from <name>:` label; the spawn sets it for the peer) and the two `PEER_CHAT_*_COMMAND` variables. `--to peer` is the default target; `--to left|right` names a slot, and the legacy `--to claude|codex` resolves to the one pane running that harness.
 
-`peer-chat-paste.py` adds `--slug` (or `PEER_CHAT_SLUG`) for the ask ledger, `--queue` (a Codex peer only: Tab when its screen still reads `working` after the paste, Return when idle or unreadable), `PEER_CHAT_WRAP` (default `50`, `0` disables the wrap) and `PEER_CHAT_DEFER_MINUTES` (default `20`, when a deferred ask turns overdue).
+`peer-chat-paste.py` adds `--slug` (or `PEER_CHAT_SLUG`) for the ask ledger, `--queue` (Codex only, deliver next turn), `PEER_CHAT_WRAP` (default `50`, `0` disables the wrap) and `PEER_CHAT_DEFER_MINUTES` (default `20`, when a deferred ask turns overdue).
 
 ## Limits
 
 - Codex peers default to embedded mode with `--no-daemon`, including when `peer_args` contains other options. Pane variables are passed twice: as an `env K=V` prefix on the launch command, which Codex hooks read, and as per-thread `-c` overrides, which its shell tools read.
-- Set `codex_mode` to `daemon` in `.peer-chat.json`, or set `PEER_CHAT_CODEX_MODE=daemon`, to use the shared local daemon. The launcher starts it, connects through its Unix socket, and passes the caller's working directory. Explicit `--no-daemon` in `peer_args` overrides daemon mode.
+- For legacy delivery only, set `codex_mode` to `daemon` in `.peer-chat.json`, or set `PEER_CHAT_CODEX_MODE=daemon`, to use the shared local daemon. The launcher starts it, connects through its Unix socket, and passes the caller's working directory. Explicit `--no-daemon` in `peer_args` overrides daemon mode.
 - `--profile`, `--oss`, `--strict-config`, and `--dangerously-bypass-hook-trust` require embedded mode. Peer-chat selects the runtime, so `--remote` in `peer_args` is rejected. A daemon-mode Codex wrapper must accept `app-server daemon start`; a failed or timed-out start follows the configured harness fallback.
 - Each send resolves a stable agterm pane token and uses it through submission. Promotion keeps the same recipient. A pane replacement during the send makes the old token fail. When supplied, `AGTERM_SOCKET` selects the app for every call.
 - A model name reaches the harness verbatim; an unknown one fails inside the harness, not before the launch.

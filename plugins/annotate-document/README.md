@@ -6,6 +6,9 @@ Review any plan, document, HTML page or draft as a rendered page over your agter
 
 The page is the [annotate-document](https://github.com/umputun/agterm/tree/master/cookbook/annotate-document) recipe from umputun's agterm cookbook (MIT), with its original script and assets pinned by SHA-256. The launcher adds figures to the generated page.
 
+When the `hub` CLI is available in agterm, the launcher registers the open page and its questions.
+The original page stays in the terminal. A failed registration leaves the review open.
+
 ## Components
 
 | Component | Trigger | Description |

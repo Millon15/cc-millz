@@ -1,7 +1,7 @@
 {
   "name": "autopilot",
   "description": "/autopilot lets Claude finish the current task without asking you: it investigates, settles open questions with a peer agent or the expert, holds what needs your approval, and ends with a page that shows the task and every key decision with its reason.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": {
     "name": "Millon15"
   }

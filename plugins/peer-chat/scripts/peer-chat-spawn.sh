@@ -469,6 +469,8 @@ def launch_argv(config, terminal, plugin_root, grant, resume=None):
     # shell_environment_policy flags reach its shell tools.
     for key, value in context.items():
         argv += ['-c', f'shell_environment_policy.set.{key}={json.dumps(value)}']
+    if not resume and '--no-daemon' in argv and os.getenv('PEER_CHAT_DELIVERY') != 'legacy':
+        argv.append('Reply READY and wait for peer mail. Do not start any task.')
     return [*env_prefix, *argv]
 
 

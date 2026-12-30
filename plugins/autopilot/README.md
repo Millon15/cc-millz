@@ -34,6 +34,14 @@ With none of them installed, Claude takes the option that is easiest to undo and
 
 It opens over your agterm session through [annotate-document](../annotate-document/README.md). Click any decision to leave a note, and submit: Claude treats your notes as instructions. Without agterm the page opens in your browser.
 
+## Full in agterm
+
+A click on Full starts the same run in the lead Claude session. The mail hook checks the click
+with the hub for that pane and conversation. The hub dims its recommendation timer only after
+the plugin confirms the start. If `/autopilot` is already running, Full keeps its task and decisions.
+A peer's message cannot start a run. Finishing the report restores local dialogs even if the hub
+cannot receive the update. The ordinary `/autopilot` command works without the hub.
+
 ## How it works
 
 | Component | Event | What it does during a run |
@@ -41,7 +49,7 @@ It opens over your agterm session through [annotate-document](../annotate-docume
 | hook | `PreToolUse` on `AskUserQuestion`, `EnterPlanMode` | 🙅 Refuses the question and tells Claude to settle it |
 | hook | `PermissionRequest` | ⏸ Refuses instead of leaving a dialog open; Claude holds the action. Only the plugin's own script still gets the normal dialog |
 | hook | `Stop` | 🔁 Sends Claude back to work once, unless it waits for a peer or a job |
-| hook | `SessionStart` after compaction or resume | 🧾 Gives Claude the task and the decisions back |
+| hook | `SessionStart` | 🧾 Registers the loaded plugin for Full in agterm. Restores a run on resume or compaction |
 
 - 📁 **State:** `~/.local/state/autopilot/<session id>/`, or under `$XDG_STATE_HOME`. It holds the run, the decisions and the page, and nothing is written into your repository.
 - 🤝 **For other plugins:** `run.json` with `"state": "active"` means that the session is on autopilot. [ask-webrev](../ask-webrev/README.md) reads it and opens no page.

@@ -1,62 +1,7 @@
 #!/usr/bin/env python3
-"""peer-chat-paste: a multi-line send, for a message the user reads in a thin pane.
+"""Send a topic message to a registered mailbox, or continue an existing legacy topic.
 
-peer-chat.py types the body as keystrokes, and a typed newline submits, so it collapses every
-message to one line. This companion keeps the line breaks: the body goes in as one bracketed
-paste typed through `agtermctl session type --stdin` (ESC[200~, the body, ESC[201~), which both
-TUIs insert as multi-line composer text without submitting. The system clipboard is never touched,
-so a sandboxed sender that cannot run pbcopy still sends. It reuses peer-chat.py's own
-peer resolution by loading the installed script as a module.
-
-    peer-chat-paste.py --to peer --stdin --slug <topic> < message.txt
-    peer-chat-paste.py --to peer --message-file tmp/peer-chat/<topic>/03-left-body.msg --slug <topic>
-    peer-chat-paste.py --to peer --message-file peer-chat-right-a91f.txt --slug <topic>
-
---message-file takes two forms. A value with a `/` is a path: an owned regular file, no symlink, at
-most MAX_MESSAGE_BYTES, read verbatim and kept, the form for a body that quotes code or a bot
-comment (`$(...)`, `<(...)`, pipes) that a shell guard would block inside a heredoc. A bare name is
-peer-chat.py's own spool contract: the name a `peer-chat.py --prepare-message` call printed,
-consumed on read.
-
-Before the paste the send reads the peer's screen: a mid-turn peer (`turn_state` says `working`)
-gets a stderr warning that the send queues behind its current task, and the send proceeds.
---queue (a codex recipient only) submits with Tab, which queues the note behind that task, but
-only when a second read, taken once the paste is confirmed, still shows `working`: a turn that
-ended during the paste wait, an idle or an unreadable screen gets Return, because a Tab that does
-not submit would leave the note in the composer while the send reports success.
-
-Guards, in order: the target pane runs a known peer harness; every new ask from the peer carries
-a disposition; the delivery lock frees within PEER_CHAT_LOCK_WAIT seconds; the peer pane shows a
-live composer (gate A: a dialog, an approval modal or an unrecognised screen holds the send before
-anything is prepared or typed); after the paste the pane shows the message's last 48 non-whitespace
-characters, whitespace ignored on both sides (or the TUI's collapsed-paste marker); before the
-submit key two composer reads PROBE seconds apart, the second after the key is picked, both hold
-them or the marker (gate B: a dialog that opened over the paste is waited out and the pair starts
-again, a composer without the text is left untouched). A symlink at the delivery lock path is
-refused, never followed. Gates A and B poll every PEER_CHAT_DELIVERY_POLL seconds on one budget: --wait, then
-PEER_CHAT_DELIVERY_WAIT minutes, then `delivery_wait_minutes` in the coordinator's .peer-chat.json,
-else 60 s; PEER_CHAT_COMPOSER_GATE=off skips both. A held send shows one agterm notice unless
---no-notify. Suggestions, existing drafts and cursor state never block delivery, and existing text
-is not cleared before pasting. Success reports that paste was observed and the submit key was
-sent, not that the target accepted the message. Exit 0 sent; 1 transport failure, or pasted and
-not submitted; 2 usage or state refusal (a symlinked lock path included), a send held before
-anything was typed.
-
-The topic's `tmp/peer-chat/<slug>/state.json` stores atomic reservations and delivery observations:
-every `❓` line gets a topic-scoped id named after the asker's pane (`#left-004`), and the peer's
-next send must carry `#left-004 answered`, `#left-004 deferred(<when>)` or `#left-004
-declined(<why>)` for each new ask, or it is refused. Ledgers written before the panes became the
-identity keep their `#claude-NNN` / `#codex-NNN` ids, read as asked by left / right. A deferral past PEER_CHAT_DEFER_MINUTES is prepended to the deferrer's
-next send as `overdue: #id`. There is no length cap: prose lines are wrapped at PEER_CHAT_WRAP
-columns on word boundaries so the pane never breaks a word, and a token with no spaces stays whole.
-
-Every send with --slug first records the exact pasted text in `outbox-<session>-<pane>.msg` beside
-the ledger, keyed by the receiving session and pane. `--recover-delivery --slug <topic>` runs in the
-receiving pane, under a separate transport lock, without holding state.lock: it presses Return on its own
-composer only when two reads, the second right before the key, both show exactly the recorded
-message, whitespace aside. A collapsed paste marker hides its text, so it is never matched; any
-other text stays untouched. Exit 0 Return pressed, 1 left untouched, 3 nothing to recover; one
-JSON line on stdout.
+Mailbox submissions and recipient acknowledgments are recorded separately.
 """
 
 from __future__ import annotations
@@ -84,12 +29,13 @@ import math
 from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import peer_mail as mail
 from peer_chat_core import (  # noqa: E402
     WRAP, Plan, LedgerRefusal, now_utc, repo_root, clean_lines, drop_control, parse_dispositions,
     plan_body,
 )
 from peer_chat_state import (
-    StateError, Store, bind_participant, claim_delivery, observe, open_topic,
+    StateError, Store, bind_participant, claim_delivery, observe, observe_in, open_topic,
     prepare_message, resolve_budgets,
 )
 
@@ -446,15 +392,7 @@ def paste_and_submit(
     t["type_text"](sid, profile, key, window)
     if observed:
         observed("submit_sent")
-    # Post-submit occupancy check disabled too: new suggestions/drafts are not failures.
-    # if not wait_until(
-    #     lambda: composer_empty_now(t, sid, profile, window), ACCEPT_TIMEOUT
-    # ):
-    #     print(
-    #         "submit not confirmed: the composer did not clear; read the pane, never resend blind",
-    #         file=sys.stderr,
-    #     )
-    #     return 1
+
     return 0
 
 
@@ -472,6 +410,13 @@ def report(message: str, plan: Plan) -> None:
         f'{{"sent": {len(message)}, "lines": {message.count(chr(10)) + 1}, '
         f'"asks": [{asks}], "disposed": [{disposed}]}}'
     )
+
+
+def select_delivery(state):
+    method = os.getenv("PEER_CHAT_DELIVERY", "mail")
+    if method not in ("legacy", "mail"):
+        raise StateError("PEER_CHAT_DELIVERY must be mail or legacy")
+    state["delivery"] = method
 
 
 def topic_store(args: argparse.Namespace) -> Store | None:
@@ -493,7 +438,7 @@ def topic_store(args: argparse.Namespace) -> Store | None:
     coordinator = Path(current["repo"]) if current else repo_root().resolve()
     with topic_write(path.parent):
         return open_topic(path, transport="agterm", slug=slug, host="agterm", repo=coordinator,
-                          legacy_dir=path.parent)
+                          legacy_dir=path.parent, on_create=None if (path.parent / "asks.tsv").exists() else select_delivery)
 
 
 @contextmanager
@@ -655,12 +600,24 @@ def send(t: dict[str, Any], args: argparse.Namespace, body: str) -> int:
     peer = t["resolve_peer"](
         args.to, args.session, args.window, args.target_command, args.queue
     )
+    method = os.getenv("PEER_CHAT_DELIVERY", "mail")
     try:
         store = topic_store(args)
         if store is None:
-            return send_untracked(t, args, peer, body)
+            if os.getenv("PEER_CHAT_DELIVERY") == "legacy":
+                return send_untracked(t, args, peer, body)
+            return send_mail(t, args, peer, None, body)
+        method = store.read().get("delivery", "legacy")
+        if method == "mail":
+            return send_mail(t, args, peer, store, body)
+        if method != "legacy":
+            raise StateError(f"unknown delivery method: {method}")
         return send_tracked(t, args, peer, store, body)
     except TopicWriteBlocked as error:
+        if method == "mail" and not args.recover_delivery:
+            restore_spool(t, args, body)
+            print(f"peer-chat-paste: blocked: cannot write {error.directory}; no pane input", file=sys.stderr)
+            return TOPIC_WRITE_BLOCKED
         return report_blocked_send(t, args, peer, body, error.directory)
 
 
@@ -753,6 +710,68 @@ def attempt_blocked_notice(t: dict[str, Any], args: argparse.Namespace, peer, no
     except (StateError, RuntimeError, ValueError, OSError, subprocess.CalledProcessError) as error:
         print(f"peer-chat-paste: blocked notice failed: {error}", file=sys.stderr)
         return "failed"
+
+
+def mail_participants(t, peer, store):
+    sender = t["pane_id"](peer.session_info, peer.sender)
+    if (peer.session, sender) != (os.getenv("AGTERM_SESSION_ID"), os.getenv("AGTERM_PANE_ID")):
+        raise StateError("mail sender does not own this pane")
+    if not store:
+        return peer.sender
+    participants = store.read()["participants"]
+    roles = {entry["agent_id"]: role for role, entry in participants.items() if entry}
+    for role in ("left", "right"):
+        pane = t["pane_id"](peer.session_info, role)
+        detected = t["detect_harness"](peer.session_info, role)
+        if not detected:
+            raise StateError(f"the {role} pane runs no known harness")
+        actor = f"{peer.window}/{peer.session}/{pane}"
+        bind_participant(store, roles.get(actor, role), dict(
+            agent_id=actor, window=peer.window, session=peer.session, pane=pane, harness=detected[0]
+        ))
+    return roles.get(f"{peer.window}/{peer.session}/{sender}", peer.sender)
+
+
+def dispatch(t, peer, text):
+    t["require_bound_target"](peer.session, peer.profile, peer.window)
+    return mail.post(peer.session, peer.profile.pane_id, text)
+
+
+def send_mail(t, args, peer, store, body):
+    if not mail.registration(peer.session, peer.profile.pane_id, peer.profile.agent):
+        raise StateError(f"no registered mail reader for {peer.profile.agent} in {peer.profile.pane}; "
+                         "enable its mail hook and restart this agent")
+    if store is None:
+        sender = mail_participants(t, peer, None)
+        plan = plan_body(clean_lines(peer.profile, body), sender, None, now_utc())
+        text = labelled(peer.profile, plan.text)
+        dispatch(t, peer, text)
+        report(text, plan)
+        return 0
+    with topic_write(store.path.parent):
+        sender = mail_participants(t, peer, store)
+        prepared = prepare_message(store, sender=sender, lines=clean_lines(peer.profile, body),
+                                   key=args.key or uuid.uuid4().hex, budgets=message_budgets(args, store), width=WRAP)
+        mid = prepared["message_id"]
+        with store.mutate() as state:
+            record = state["messages"][mid]
+            if record["claim"] or record["state"] != "prepared":
+                raise StateError(f"mail {mid} is already {record['state']}; inspect its receipt")
+            record["wire"] = labelled(peer.profile, record["text"])
+            if len(record["wire"].encode()) > mail.recipe.BODY_LIMIT:
+                raise StateError("mail exceeds 64 KiB, send a file reference")
+            # A lost socket reply may still have put the message in the mailbox.
+            from peer_chat_state import claim_in
+            claim_in(state, record, now_utc())
+            observe_in(state, record, "uncertain", None, None, now_utc())
+    try:
+        notification = dispatch(t, peer, record["wire"])
+        observe(store, mid, "submit_sent")
+    except (mail.recipe.ChatError, OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+        raise StateError(f"check mail {mid} before retrying: {error}") from error
+    print(json.dumps(dict(message_id=mid, key=record["key"], notification=notification,
+                          state=str(store.path), asks=prepared["ask_ids"], delivery="mail")))
+    return 0
 
 
 def send_tracked(t: dict[str, Any], args: argparse.Namespace, peer, store: Store, body: str) -> int:
@@ -870,6 +889,8 @@ def recover_result(recovered: bool, reason: str) -> None:
 def recover_delivery(t: dict[str, Any], args: argparse.Namespace) -> int:
     window, sid, profile = own_target(t, args)
     store = topic_store(args)
+    if store.read().get("delivery") == "mail":
+        raise StateError("mail has no Return recovery; inspect status and the original key")
     path = outbox_path(store.path.parent, sid, profile.pane)
     with delivery_lock(path.with_suffix(".delivery.lock")):
         return recover_locked(t, sid, profile, window, path, store)
@@ -980,7 +1001,7 @@ def main() -> int:
     except StateError as err:
         print(f"peer-chat-paste: {err}", file=sys.stderr)
         status = 2
-    except (LedgerRefusal, RuntimeError, ValueError, OSError, subprocess.CalledProcessError) as err:
+    except (LedgerRefusal, RuntimeError, ValueError, OSError, subprocess.SubprocessError) as err:
         print(f"peer-chat-paste: {err}", file=sys.stderr)
         status = 1
     if status not in (0, TOPIC_WRITE_BLOCKED):

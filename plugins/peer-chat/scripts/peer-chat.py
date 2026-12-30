@@ -16,10 +16,8 @@ pairs all work in both directions.
 legacy form and resolves to the one pane running that harness. The label is `Chat from <name>: `,
 where the name is PEER_CHAT_NAME (set by peer-chat-spawn.sh) or `<harness> (<pane>)`.
 
-A send carrying --slug or --queue is handed, argv unchanged, to the sibling peer-chat-paste.py:
-the ask ledger and the Tab queue live there, and this keystroke engine cannot type into the
-composer of a mid-turn Codex, the one screen --queue exists for. The spool reservation step,
---prepare-message, sends nothing: it never hands off and ignores both flags.
+The historical peer-chat-paste.py entry point delivers mailbox messages. Pre-mailbox topics
+keep their composer path. --prepare-message reserves a file and never sends.
 """
 
 from __future__ import annotations
@@ -370,7 +368,9 @@ def hands_to_paste(argv: list[str]) -> bool:
     """A send carrying --slug or --queue; the spool reservation step sends nothing and stays here."""
     if prepares_message(argv):
         return False
-    return any(arg.split("=", 1)[0] in PASTE_FLAGS for arg in argv)
+    return os.getenv("PEER_CHAT_DELIVERY") != "legacy" or any(
+        arg.split("=", 1)[0] in PASTE_FLAGS for arg in argv
+    )
 
 
 def hand_to_paste(argv: list[str]) -> NoReturn:

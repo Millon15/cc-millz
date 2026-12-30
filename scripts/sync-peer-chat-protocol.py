@@ -9,6 +9,12 @@ ROOT = Path(__file__).resolve().parent.parent
 SKILL_DESCRIPTION = "Implement an agreed design with a peer through accepted lanes, frozen cross-review targets and recorded QA."
 
 
+MAIL_RECEIPT = (
+    "\n3. Check the topic delivery method before sending. New topics use registered mailboxes. "
+    "A mailbox submission is not a receipt. Use observe with evidence from the receiver. "
+    "A ledger with no delivery field uses the original composer."
+)
+
 FRESH = {
     "peer-chat": (
         "Claude Code in agterm, after a long conversation. Run\n"
@@ -188,7 +194,7 @@ def outputs():
         rendered = (
             template.replace("@PLUGIN@", plugin)
             .replace("@PEER@", peer)
-            .replace("@ENGINE@", engine)
+            .replace("@ENGINE@", engine + MAIL_RECEIPT if plugin == "peer-chat" else engine)
             .replace("@LIFECYCLE@", lifecycle)
             .replace("@FRESH@", FRESH[plugin])
             .replace("@BUILD_STATE_ARGUMENT@", " [--state <path>]" if plugin == "peer-chat" else "")
@@ -243,7 +249,7 @@ def outputs():
             (design.replace("@PANE@", "") if plugin == "peer-chat" else background_design)
             .replace("@PLUGIN@", plugin)
             .replace("@PEER@", peer)
-            .replace("@ENGINE@", engine)
+            .replace("@ENGINE@", engine + MAIL_RECEIPT if plugin == "peer-chat" else engine)
             .replace("@LIFECYCLE@", lifecycle)
             .replace("@DESIGN_TOPIC@", DESIGN_TOPIC[plugin])
             .replace("@ASK_STATE@", "state.json")

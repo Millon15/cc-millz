@@ -1,5 +1,29 @@
 # Changelog
 
+## annotate-document v0.3.0 - 2026-12-30
+
+- Register the open review and its resolved questions with the optional hub CLI. Keep the terminal review usable if registration fails.
+
+## ask-webrev v0.2.0 - 2026-12-30
+
+- Share the native question page with the hub. Use private temporary files so a denied directory cleanup does not discard the answer.
+
+## autopilot v0.2.0 - 2026-12-30
+
+- Accept Full clicks that the hub confirms for the lead pane and conversation. Keep the current task and decisions when Full joins an active run.
+- Restore dialogs after the report is saved, even when the hub is unavailable.
+
+## peer-chat v0.25.0 - 2026-12-30
+
+- Use umputun's agterm mailbox recipe for new topics. Check the receiver before sending. Older topics keep composer delivery.
+- Register proposal reviews and route verified Full clicks to the loaded autopilot plugin.
+- Start a Claude and Codex pair in a fresh companion with `peer-chat-pair.sh`.
+- Let the Claude reader collect addressed hub letters after a tool call while ordinary peer mail waits for the turn to end.
+
+## peer-chat-bg v0.8.1 - 2026-12-29
+
+- Sync the shared receipt state machine.
+
 ## autopilot v0.1.0 - 2026-12-28
 
 ### Added

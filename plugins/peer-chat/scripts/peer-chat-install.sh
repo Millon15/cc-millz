@@ -33,6 +33,7 @@ RULES_FILE="$CODEX_HOME/rules/default.rules"
 SRC_SCRIPT="$PLUGIN_ROOT/scripts/peer-chat.py"
 SRC_ENGINE="$PLUGIN_ROOT/scripts/vendor/peer-chat.py"
 SRC_PASTE="$PLUGIN_ROOT/scripts/peer-chat-paste.py"
+SRC_MAIL="$PLUGIN_ROOT/scripts/mailbox-chat.py"
 SRC_CORE="$PLUGIN_ROOT/scripts/peer_chat_core.py"
 SRC_STATE="$PLUGIN_ROOT/scripts/peer_chat_state.py"
 SRC_STATE_CLI="$PLUGIN_ROOT/scripts/peer-chat-state.py"
@@ -85,6 +86,11 @@ bin_copies() {
 		peer-chat.py "$SRC_SCRIPT" \
 		peer-chat-engine.py "$SRC_ENGINE" \
 		peer-chat-paste.py "$SRC_PASTE" \
+		mailbox-chat.py "$SRC_MAIL" \
+		peer-mailbox-engine.py "$PLUGIN_ROOT/scripts/vendor/mailbox-chat.py" \
+		peer_mail.py "$PLUGIN_ROOT/scripts/peer_mail.py" \
+		peer_pair.py "$PLUGIN_ROOT/scripts/peer_pair.py" \
+		peer-chat-pair.sh "$PLUGIN_ROOT/scripts/peer-chat-pair.sh" \
 		peer_chat_core.py "$SRC_CORE" \
 		peer_chat_state.py "$SRC_STATE" \
 		peer-chat-state.py "$SRC_STATE_CLI" \

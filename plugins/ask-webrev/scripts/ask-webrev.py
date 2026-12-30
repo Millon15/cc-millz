@@ -18,6 +18,7 @@ sys.dont_write_bytecode = True
 SCRIPTS = Path(__file__).resolve().parent
 sys.path[:0] = [str(SCRIPTS), str(SCRIPTS / "webrev/scripts")]
 import ask_page
+import hub_review
 import webrev
 
 HOLD_SECONDS = 12 * 3600
@@ -192,12 +193,14 @@ class Interrupts:
 
 def hold(html: str, session: str) -> tuple[str, str]:
     """Show the page until the user submits or dismisses it; whatever ends the wait, the page goes with it."""
-    with tempfile.TemporaryDirectory(prefix="ask-webrev-page-") as folder, Interrupts() as interrupts:
-        file = Path(folder) / "questions.html"
-        file.write_text(html, encoding="utf-8")
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".html") as page, Interrupts() as interrupts:
+        page.write(html)
+        page.flush()
+        file = Path(page.name)
         page_id = open_page(file, session)
         try:
             interrupts.arm()
+            hub_review.register(file, page_id)
             outcome = wait_for_user(page_id, session)
         except BaseException:
             interrupts.disarm()

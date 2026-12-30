@@ -13,7 +13,8 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 SCRIPTS = Path(__file__).resolve().parent
-sys.path[:0] = [str(SCRIPTS / "webrev/scripts"), str(SCRIPTS / "graphics")]
+sys.path[:0] = [str(SCRIPTS / "webrev/scripts"), str(SCRIPTS / "graphics"), str(SCRIPTS)]
+import hub_review
 import webrev
 
 IMPLEMENT = "Implement it as written"
@@ -196,7 +197,9 @@ def start(args):
     if args.no_open:
         return run
     try:
-        return run.finish_open(page_id=open_page(page))
+        opened = run.finish_open(page_id=open_page(page))
+        hub_review.register(page, opened.page_id)
+        return opened
     except OpenRefused:
         run.finish_open(refused=True)
         raise

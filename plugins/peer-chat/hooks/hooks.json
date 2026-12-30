@@ -9,6 +9,54 @@
             "timeout": 3
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/mailbox-chat.py\" hook",
+            "timeout": 2000000,
+            "asyncRewake": true,
+            "rewakeSummary": "chat received"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/mailbox-chat.py\" claude-hook",
+            "timeout": 2000000,
+            "asyncRewake": true,
+            "rewakeSummary": "chat received"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/mailbox-chat.py\" claude-hook",
+            "timeout": 25
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/mailbox-chat.py\" claude-hook",
+            "timeout": 2000000,
+            "asyncRewake": true,
+            "rewakeSummary": "chat received"
+          }
+        ]
       }
     ]
   }

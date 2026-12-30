@@ -6,6 +6,9 @@ Claude's questions open as a page over your agterm session instead of the built-
 
 There is no command to run. Once the plugin is installed, every `AskUserQuestion` call goes through the page.
 
+When the `hub` CLI is available in agterm, the hook registers the open page and its questions.
+Answer in the terminal if registration fails.
+
 ## What you see
 
 - 📖 **Context first.** One section per question: what Claude is working on, what it found, why it asks now, and what each option leads to.

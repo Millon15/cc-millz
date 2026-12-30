@@ -47,6 +47,10 @@ codex_plugin_cache() { # codex_plugin_cache [<cached body file>] [true|false]
     cmp -s "${PLUGIN}/scripts/peer-chat.py" "${TMP}/bin/peer-chat.py"
     cmp -s "${PLUGIN}/scripts/vendor/peer-chat.py" "${TMP}/bin/peer-chat-engine.py"
     cmp -s "${PLUGIN}/scripts/peer-chat-paste.py" "${TMP}/bin/peer-chat-paste.py"
+    cmp -s "$PLUGIN/scripts/vendor/mailbox-chat.py" "$TMP/bin/peer-mailbox-engine.py"
+    cmp -s "$PLUGIN/scripts/peer_mail.py" "$TMP/bin/peer_mail.py"
+    "$TMP/bin/mailbox-chat.py" --help >/dev/null
+    "$TMP/bin/peer-chat-pair.sh" --help >/dev/null
     cmp -s "${PLUGIN}/scripts/peer_chat_state.py" "${TMP}/bin/peer_chat_state.py"
     cmp -s "${PLUGIN}/scripts/peer-chat-state.py" "${TMP}/bin/peer-chat-state.py"
     [ -x "${TMP}/bin/peer-chat.py" ] && [ -x "${TMP}/bin/peer-chat-paste.py" ]

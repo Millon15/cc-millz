@@ -22,6 +22,7 @@ setup() {
     SID="11111111-1111-1111-1111-111111111111"
     export AGTERM_SESSION_ID="${SID}" AGTERM_PANE=left PEER_CHAT_TRANSPORT="${PLUGIN}/scripts/peer-chat.py"
     unset PEER_CHAT_NAME PEER_CHAT_CLAUDE_COMMAND PEER_CHAT_CODEX_COMMAND
+    export PEER_CHAT_DELIVERY=legacy
     export PEER_CHAT_PASTE_TIMEOUT=1 PEER_CHAT_ACCEPT_TIMEOUT=1
     export PEER_CHAT_DELIVERY_POLL=0.1 PEER_CHAT_LOCK_WAIT=0.5
     unset AGTERM_WINDOW_ID AGTERM_PANE_ID AGTERM_SOCKET PEER_CHAT_DELIVERY_WAIT PEER_CHAT_COMPOSER_GATE
@@ -627,6 +628,19 @@ seed_codex_ask() { # seed_codex_ask <disposition> <due> <reason>
     assert_contains "$(ledger_rows)" $'left-001\tleft\t'
     assert_contains "$(ledger_rows)" $'\t\t\t\tdoes a retry create a second bid?'
     assert_not_contains "${output}" "no --slug"
+}
+
+@test "legacy: a pre-mailbox ledger keeps paste even when new topics use mail" {
+    printf 'first\n' > "${TMP}/msg"
+    send_file "${TMP}/msg" --slug seatos
+    assert_status 0
+    jq 'del(.delivery)' "${TMP}/${LEDGER}" > "${TMP}/old"
+    cat "${TMP}/old" > "${TMP}/${LEDGER}"
+    printf 'second\n' > "${TMP}/msg"
+    PEER_CHAT_DELIVERY=mail send_file "${TMP}/msg" --slug seatos
+    assert_status 0
+    [ "$(paste_calls)" = 2 ]
+    jq -e 'has("delivery") == false' "${TMP}/${LEDGER}"
 }
 
 @test "ledger: an unconfirmed delivery preserves an unresolved claim and arms no timer" {
