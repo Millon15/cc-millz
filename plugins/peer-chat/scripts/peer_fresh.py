@@ -179,6 +179,72 @@ def confirm(file, agent, conversation, deadline):
     raise Skip("timeout")
 
 
+def claude_text(screen):
+    if turn_state(screen, "claude") != "idle":
+        raise Skip("busy")
+    text = engine.claude_live_prompt_text(screen)
+    if text is None:
+        raise Skip("not-empty")
+    return text
+
+
+def probe_suggestion(session, profile, window, write):
+    # At column two a suggestion disappears on input, a draft moves one cell to the right.
+    write("x")
+    time.sleep(0.25)
+    try:
+        text = claude_text(adapter["bound_text"](session, profile, window))
+        if not text.startswith("x") or adapter["bound_cursor"](session, profile, window) != 3:
+            raise Skip("check-input")
+        write("\x7f")
+    except (Skip, RuntimeError, OSError, subprocess.SubprocessError) as error:
+        raise Skip("check-input") from error
+    if text != "x":
+        raise Skip("not-empty")
+    time.sleep(0.25)
+
+
+def prefix_is_ours(text, expected, cursor):
+    return (
+        text is not None
+        and text.startswith(expected)
+        and text != expected
+        and "\n" not in text
+        and expected.isascii()
+        and expected.isprintable()
+        and cursor == 2 + len(expected)
+    )
+
+
+def verify_line(session, profile, window, action, text, expected):
+    if text and engine.composer_has_expected_tail(text, expected, expected):
+        if action == "retry" and adapter["bound_cursor"](session, profile, window) <= 2:
+            return "changed"
+        return "match"
+    if action != "typed" or not prefix_is_ours(text, expected, adapter["bound_cursor"](session, profile, window)):
+        return "changed"
+    adapter["bound_type"](session, profile, "\x7f" * len(expected), window)
+    return "restored"
+
+
+def caller(session, pane, action, expected=""):
+    window = os.getenv("AGTERM_WINDOW_ID")
+    profile = adapter["BoundProfile"]("", "claude", adapter["harness_command"]("claude"), "", "\n", pane)
+    text = claude_text(sys.stdin.read())
+    if action in ("typed", "retry"):
+        return verify_line(session, profile, window, action, text, expected)
+    if not text or re.fullmatch(r"\[⧉[^]]*\]", text):
+        return "empty"
+    if adapter["bound_cursor"](session, profile, window) != 2:
+        return "not-empty"
+    if action == "probe":
+        probe_suggestion(
+            session, profile, window, lambda value: adapter["bound_type"](session, profile, value, window)
+        )
+        return "empty"
+    return "candidate:" + text
+
+
 class Peer:
     def __init__(self, own, target):
         self.own = own
@@ -199,7 +265,7 @@ class Peer:
         if self.agent == "claude" and mail.recipe.Waiter(self.sid, self.target["pane"]).busy():
             raise Skip("busy")
 
-    def screen(self, typed=False):
+    def screen(self, typed_at=None):
         self.check_target()
         screen = adapter["bound_text"](self.sid, self.profile, self.window)
         if turn_state(screen, self.agent) != "idle":
@@ -212,13 +278,16 @@ class Peer:
                 raise Skip("unregistered")
         text = adapter["live_prompt_text"](self.profile, screen)
         cursor = adapter["bound_cursor"](self.sid, self.profile, self.window)
-        if typed:
+        if typed_at is not None:
+            if self.agent == "claude" and prefix_is_ours(text, COMMAND, cursor):
+                self.write("\x7f" * len(COMMAND), typed_at)
             if text != COMMAND or cursor != 2 + len(COMMAND):
                 raise Skip("input-changed")
-        elif cursor != 2 or text is None or not engine.composer_is_empty(self.profile, text):
+        elif cursor != 2 or text is None:
             raise Skip("not-empty")
-        elif self.agent == "claude" and text:
+        elif self.agent == "codex" and not engine.composer_is_empty(self.profile, text):
             raise Skip("not-empty")
+        return text
 
     def write(self, text, stamp):
         self.check_target()
@@ -230,6 +299,16 @@ class Peer:
         stat = self.path.stat()
         return [stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns]
 
+    def wait_for_input(self, stamp):
+        initial = self.screen()
+        for _ in range(2 if self.agent == "claude" else 1):
+            time.sleep(0.5)
+            current = self.screen()
+            if self.agent == "claude" and current != initial:
+                raise Skip("not-empty")
+        if self.agent == "claude" and initial:
+            probe_suggestion(self.sid, self.profile, self.window, lambda text: self.write(text, stamp))
+
     def start(self):
         stamp = self.stamp()
         with self.path.open("rb") as file:
@@ -238,13 +317,11 @@ class Peer:
                 raise Skip("changing-record")
         if not needed:
             raise Skip("fresh")
-        self.screen()
-        time.sleep(0.5)
-        self.screen()
+        self.wait_for_input(stamp)
         self.write(COMMAND, stamp)
         time.sleep(1)
         try:
-            self.screen(typed=True)
+            self.screen(typed_at=stamp)
             self.write("\n", stamp)
         except (Skip, RuntimeError, OSError, subprocess.SubprocessError) as error:
             raise Skip("check-input") from error
@@ -281,7 +358,8 @@ def run(session, own, phase, state="", deadline="0"):
 
 if __name__ == "__main__":
     try:
-        print(run(*sys.argv[1:]))
+        handler = caller if sys.argv[3] in ("idle", "probe", "typed", "retry") else run
+        print(handler(*sys.argv[1:]))
     except Skip as error:
         print(error)
     except (OSError, RuntimeError, ValueError, KeyError, TypeError, subprocess.SubprocessError):

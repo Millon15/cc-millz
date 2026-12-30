@@ -138,18 +138,42 @@ if a[0] == "tree":
 assert arg("--target") == sid
 peer = arg("--pane-id") == "P"
 if peer: assert arg("--window") == "W"
+claude = not peer or agent == "claude"
+state = Path("peer-input" if peer else "caller-input")
+scenario = mode.removeprefix("peer-") if peer == mode.startswith("peer-") else ""
+draft = "keep my draft" if scenario in ("draft-start","draft-end") else ""
+initial = [draft, len(draft) if scenario=="draft-end" else 0, 0]
+text, pos, reads = json.loads(state.read_text()) if state.exists() else initial
+def save():
+    state.write_text(json.dumps([text,pos,reads]))
 if a[:2] == ["surface","cursor"]:
     if mode == "no-cursor": sys.exit(1)
-    print(10 if typed and not sent else 2)
+    if scenario=="missing-cursor" and reads<6: sys.exit(1)
+    print(pos+2 if claude else (10 if typed and not sent else 2))
 elif a[:2] == ["session","text"]:
-    if not peer: print("❯ ")
+    if claude:
+        reads+=1
+        if reads>18: sys.exit("composer never advanced")
+        if text=="unexpected" and reads>=6:
+            Path("preserved").touch()
+            text=""
+        if not peer and draft and reads==7:
+            assert text==draft and pos==initial[1], (text,pos)
+            Path("preserved").touch()
+            text,pos="",0
+        save()
+        ghost="check whether the second agent answered"
+        if mode=="claude-dialog" and peer: print("❯ 1. Approve\n  2. Exit")
+        else:
+            suggest=scenario in ("suggestion","missing-cursor","draft-start","draft-end") or (
+                scenario=="new-suggestion" and Path("caller-sent").exists())
+            shown=text or (ghost if suggest else "")
+            if scenario=="wrapped": shown=shown.replace("/tmp/design.md ", "/tmp/des\n  ign.md\n  ")
+            print("❯\u00a0"+shown+"\n────────────────")
     elif mode == "dialog": print("› 1. Review hooks\n  2. Trust all and continue")
     elif mode == "draft": print("› half a draft\n\n  ? for shortcuts")
     elif mode == "spinner": print("• Working (14s • esc to interrupt)\n\n› Ask Codex to do anything")
-    elif mode == "claude-draft": print("❯ keep my draft\n────────────────")
-    elif mode == "claude-dialog": print("❯ 1. Approve\n  2. Exit")
     elif mode == "changed-input" and typed: print("› /compact my draft")
-    elif agent == "claude": print("❯ "+("/compact" if typed and not sent else "")+"\n────────────────")
     else:
         if typed and not sent:
             print("› /compact  summarize conversation to prevent hitting the context limit\n\n› /compact")
@@ -159,6 +183,26 @@ elif a[:2] == ["session","type"]:
     v=sys.stdin.read() if "--stdin" in a else a[6]
     with open("writes","a") as f:
         print(json.dumps([arg("--pane-id"),v]),file=f)
+    if claude:
+        if v=="\n":
+            if scenario=="stuck" and not Path("stuck").exists():
+                Path("stuck").touch()
+                sys.exit(0)
+            if not peer: Path("caller-sent").touch()
+            text,pos,reads="",0,0
+        elif v=="\x7f"*len(v):
+            assert pos==len(v)
+            text,pos=text[pos:],0
+        else:
+            if scenario=="missing-cursor" and reads<6: sys.exit("typed without cursor")
+            if draft and reads<7 and not Path("preserved").exists() and v!="x": sys.exit("typed over draft")
+            text,pos=text[:pos]+v+text[pos:],pos+len(v)
+            if scenario in ("race","resume-race") and v.startswith("/compact" if scenario=="race" else "/peer-chat"):
+                if not Path("collided").exists():
+                    Path("collided").touch()
+                    text+="unexpected"
+                    reads=0
+        save()
     if peer and v=="/compact":
         Path("typed").touch()
         if mode=="changed-log":
@@ -355,8 +399,73 @@ class Watch(unittest.TestCase):
     def test_claude_dialog(self):
         self.check("claude-dialog", "busy", "claude")
 
+    def caller_commands(self, mode):
+        writes = self.run_watch(mode, peer=False)
+        self.assertEqual(
+            ["/compact focus", "\n", RESUME, "\n"],
+            [v for _, v in writes if v not in ("x", "\x7f")],
+        )
+        return writes
+
+    def test_caller_suggestion_before_compact_and_resume(self):
+        self.caller_commands("suggestion")
+
+    def test_caller_draft_end_then_suggestion(self):
+        writes = self.caller_commands("draft-end")
+        self.assertTrue((self.root / "preserved").exists())
+        self.assertEqual(2, writes.count(["L", "x"]))
+
+    def test_caller_draft_start_then_suggestion(self):
+        writes = self.caller_commands("draft-start")
+        self.assertTrue((self.root / "preserved").exists())
+        self.assertEqual(3, writes.count(["L", "x"]))
+
+    def test_wait_for_cursor_when_text_is_visible(self):
+        self.caller_commands("missing-cursor")
+
+    def test_new_suggestion_does_not_get_a_retry_return(self):
+        self.caller_commands("new-suggestion")
+
+    def test_suggestion_with_other_pane(self):
+        writes = self.run_watch("suggestion")
+        self.assertEqual(["P", "L", "L"], [pane for pane, value in writes if value == "\n"])
+        self.assertEqual(["L", RESUME + " --peer-status compacted"], writes[-2])
+
+    def test_retry_only_the_line_left_in_the_composer(self):
+        self.assertEqual(
+            ["/compact focus", "\n", "\n", RESUME, "\n"],
+            [v for _, v in self.run_watch("stuck", peer=False)],
+        )
+
+    def check_collision(self, mode, line):
+        writes = [v for _, v in self.run_watch(mode, peer=False)]
+        self.assertTrue((self.root / "preserved").exists())
+        self.assertEqual(2, writes.count("\n"))
+        self.assertEqual("\x7f" * len(line), writes[writes.index(line) + 1])
+
+    def test_draft_arrives_before_compact_return(self):
+        self.check_collision("race", "/compact focus")
+
+    def test_draft_arrives_before_resume_return(self):
+        self.check_collision("resume-race", RESUME)
+
+    def test_wrapped_resume(self):
+        self.caller_commands("wrapped")
+
     def test_claude_draft(self):
-        self.check("claude-draft", "not-empty", "claude")
+        self.check("peer-draft-end", "not-empty", "claude")
+        self.assertEqual("keep my draft", json.loads((self.root / "peer-input").read_text())[0])
+
+    def test_peer_draft_appears_before_return(self):
+        self.check("peer-race", "check-input", "claude", ("/compact", "\x7f" * len("/compact")))
+        self.assertEqual(["unexpected", 0], json.loads((self.root / "peer-input").read_text())[:2])
+
+    def test_claude_draft_start(self):
+        self.check("peer-draft-start", "not-empty", "claude", ("x", "\x7f"))
+        self.assertEqual(["keep my draft", 0], json.loads((self.root / "peer-input").read_text())[:2])
+
+    def test_claude_suggestion(self):
+        self.check("peer-suggestion", "compacted", "claude", ("x", "\x7f", "/compact", "\n"))
 
     def test_missing_cursor(self):
         self.check("no-cursor", "unconfirmed")

@@ -112,9 +112,15 @@ run_fresh_watcher() {
         case "$1 $2" in
             "session text")
                 printf "read\n" >> "$TMP/agterm-reads"
-                if [ "$FRESH_TEST_FAILURE" != read ]; then printf "❯ \n"; exit 0; fi ;;
+                if [ "$FRESH_TEST_FAILURE" != read ]; then
+                    printf "❯ "
+                    if [ -f "$TMP/composer" ]; then cat "$TMP/composer"; fi
+                    printf "\n"
+                    exit 0
+                fi ;;
             "session type")
                 printf "%q\n" "$7" >> "$TMP/agterm-writes"
+                if [ "$7" = "/compact f" ]; then printf "%s" "$7" > "$TMP/composer"; else : > "$TMP/composer"; fi
                 if [ "$7" != "resume me" ]; then
                     printf "{\"subtype\":\"compact_boundary\"}\n" >> "$FRESH_TEST_TRANSCRIPT"
                     exit 0

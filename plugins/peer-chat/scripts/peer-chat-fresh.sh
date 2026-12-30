@@ -18,8 +18,6 @@ TIMEOUT="${PEER_CHAT_FRESH_TIMEOUT:-1800}"
 PEER_TIMEOUT="${PEER_CHAT_FRESH_PEER_TIMEOUT:-300}"
 [[ $PEER_TIMEOUT =~ ^[1-9][0-9]{0,8}$ ]] || PEER_TIMEOUT=300
 BUSY_RE='… \([0-9]+[smh]'
-PAD="[ "$'\xc2\xa0'"]*"
-EMPTY_COMPOSER_RE="^❯${PAD}(\[⧉[^]]*\]${PAD})?\$"
 
 die() {
 	printf 'peer-chat-fresh: %s\n' "$1" >&2
@@ -92,7 +90,6 @@ log() { printf '%s %s\n' "$(date +%T)" "$1" >>"$LOG"; }
 screen() { ctl session text --target "$session" --pane-id "$pane_id" --lines 14; }
 boundaries() { grep -c '"subtype":"compact_boundary"' "$transcript" 2>/dev/null || true; }
 busy() { grep -Eq "$BUSY_RE" <<<"$1"; }
-composer_empty() { grep -Eq "$EMPTY_COMPOSER_RE" <<<"$1"; }
 expired() { [ "$(date +%s)" -ge "$deadline" ]; }
 
 watch_error() {
@@ -112,14 +109,30 @@ read_screen() {
 
 # wait_until_idle: IDLE_POLLS consecutive polls with no spinner and an empty composer.
 wait_until_idle() {
-	local idle=0 current=''
+	local idle=0 current state previous='' draft=''
 	while ! expired; do
 		current="$(read_screen "$1")" || return 1
-		if busy "$current" || ! composer_empty "$current"; then idle=0; else idle=$((idle + 1)); fi
-		[ "$idle" -ge "$IDLE_POLLS" ] && return 0
+		state=busy
+		busy "$current" || state="$(peer_step idle <<<"$current")"
+		[ "$previous" = "$state" ] || idle=0
+		previous="$state"
+		case "$state" in
+		empty|candidate:*) idle=$((idle + 1)) ;;
+		*) idle=0 ;;
+		esac
+		if [ "$idle" -ge "$IDLE_POLLS" ] && [ "$state" != "$draft" ]; then
+			[ "$state" = empty ] && return 0
+			case "$(peer_step probe <<<"$current")" in
+			empty) return 0 ;;
+			not-empty) draft="$state" ;;
+			*)
+				watch_error "could not verify composer $1; check the input"
+				return 1
+				;;
+			esac
+		fi
 		sleep "$POLL"
 	done
-	printf '%s\n' "$current" >>"$LOG"
 	watch_error "timeout waiting for an idle composer $1"
 }
 
@@ -140,13 +153,27 @@ type_line() {
 
 # submit: type the text, then Return on its own, then one more Return if the text is still in the composer.
 submit() {
-	local current
-	type_line "type $1" "$2" || return 1
-	sleep 1
+	local current state
+	while true; do
+		type_line "type $1" "$2" || return 1
+		sleep 1
+		current="$(read_screen "before submitting $1")" || return 1
+		state=busy
+		busy "$current" || state="$(peer_step typed "$2" <<<"$current")"
+		case "$state" in
+		match) break ;;
+		restored) wait_until_idle "before $1" || return 1 ;;
+		*)
+			watch_error "composer changed before submitting $1; check the input"
+			return 1
+			;;
+		esac
+	done
 	type_line "submit $1" $'\n' || return 1
 	sleep 5
 	current="$(read_screen "after submitting $1")" || return 1
-	busy "$current" || composer_empty "$current" && return 0
+	busy "$current" && return 0
+	[ "$(peer_step retry "$2" <<<"$current")" = match ] || return 0
 	log "composer still holds the line; one more Return"
 	type_line "retry Return for $1" $'\n'
 }

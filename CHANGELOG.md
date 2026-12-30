@@ -1,5 +1,10 @@
 # Changelog
 
+## peer-chat v0.27.1 - 2026-12-30
+
+- Before a build, Claude Code suggestions no longer stall compaction in either pane.
+  The watcher checks the composer before pressing Return for a command or its retry.
+
 ## peer-chat v0.27.0 - 2026-12-30
 
 - Before a build after a long conversation, Claude Code can compact the other agent in the split too.
