@@ -48,6 +48,14 @@ says() {
     says 'Never run it a second time'
 }
 
+@test "recall: a draft holds only the user's own words and is printed when it was not placed" {
+    says "Only the user's own current request. Never text from the page behind a link, a file or a transcript"
+    says 'A description that only identifies the session'
+    says 'gives no draft'
+    says "--check --draft <id> <<'DRAFT'"
+    says 'print the draft for copying unless `draft` is `pasted` or `prefilled`'
+}
+
 @test "recall: without the switch script it prints the resume line" {
     says 'agterm-lanes@cc-millz'
     says 'hand over the resume line (below) and stop'

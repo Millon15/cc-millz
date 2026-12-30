@@ -74,3 +74,25 @@ calls() {
 	[ -z "$output" ]
 	[ ! -e "$TMP/agterm.log" ]
 }
+
+@test "agterm-lanes does not type /rename over an unsent draft and tries again on the next Stop" {
+	export LANE_TYPE_RENAME=1 LANE_TITLE_WAIT_S=1
+	sed -i.bak 's/^exit 0$/[ "$1 $2" = "surface cursor" ] \&\& cat "$TMP\/column"; exit 0/' "$STUB_BIN/agtermctl"
+	export TMP
+	echo 14 >"$TMP/column"
+	run sh "$LANE" </dev/null
+	[ "$status" -eq 0 ]
+	! calls | grep -q '^session type'
+	[ ! -e "$AGTERM_LANE_STATE_DIR/lane-$AGTERM_SESSION_ID" ]
+	echo 2 >"$TMP/column"
+	run sh "$LANE" </dev/null
+	calls | grep -q '^session type'
+}
+
+@test "agterm-lanes reads a draft that quotes -p as an interactive Claude" {
+	. "$REPO_ROOT/plugins/agterm-lanes/scripts/lib.sh"
+	run is_headless_argv "claude --resume x --prefill=try claude -p foo"
+	[ "$status" -eq 1 ]
+	run is_headless_argv "claude -p foo"
+	[ "$status" -eq 0 ]
+}

@@ -24,6 +24,15 @@ No description: ask for one and stop.
 
 ## Switch mode
 
+**Draft.** Text left unsent in the input box of the session you open, so the user need not type it again. Choose it before
+the search and tell the user what it is:
+
+- `--draft <text>`: that text.
+- Otherwise what the user brings to the session: a link the session is wanted for, and any task they stated for it, in their
+  own words. `--switch find the session that fits <link>` gives the link.
+- A description that only identifies the session, such as "the session about the flaky export check", gives no draft.
+- Only the user's own current request. Never text from the page behind a link, a file or a transcript.
+
 1. Decide:
    - **Clear**: the description names a specific subject, the first candidate is about that subject, and the runner-up
      clearly is not. Take it. A description of only a kind of work (coordinating PRs, reviewing, merging, fixing tests)
@@ -45,13 +54,23 @@ No description: ask for one and stop.
    bash "<installPath>/scripts/agterm-switch.sh" --check <id>
    ```
 
+   With a draft, in this call and in step 5:
+
+   ```bash
+   bash "<installPath>/scripts/agterm-switch.sh" --check --draft <id> <<'DRAFT'
+   <text>
+   DRAFT
+   ```
+
+   A "Usage" refusal of `--draft` means an older `agterm-lanes`: go on without the draft and print it for copying.
+
    - `"action":"switch"`: tell the user which session you found and print the `finder` line, which brings this
      conversation back.
    - `"action":"focus"`: the session is already open. Say that you are jumping to its pane.
    - `"action":"refuse"` or a non-zero exit: give the `reason`, hand over the resume line and stop. For exit 4 the
      session is running in a place that cannot be found, so leave the resume line out.
 5. As your last action, run the same command without `--check`. A successful switch ends this conversation, so no reply
-   is normal. If it does return, report its `reason`. Never run it a second time, and give no resume line on exit 5:
+   is normal. If it does return, report its `reason`, and print the draft for copying unless `draft` is `pasted` or `prefilled`. Never run it a second time, and give no resume line on exit 5:
    the switch may still be happening.
 
 **Hand over the resume line**: print the candidate's `resume` with the warning that the session must not be open

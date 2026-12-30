@@ -10,6 +10,7 @@ Run more than two Claude Code sessions at once and the sidebar becomes a wall of
 
 - **Claude already knows what the session is about** — it auto-titles every conversation. The lane just types a bare `/rename`, reads the new title back, and mirrors it. No extra model call, no cost, no latency.
 - **Fires on the first `Stop` *or* the first question** — a turn that asks you something never ends, so it emits no `Stop`. Without the second trigger a session can sit unnamed forever on one unanswered question.
+- **Never submits your draft.** When the input box holds unsent text, the lane waits for the next `Stop`.
 - **Never types into a dialog.** When Claude asks a question or records a task offer, the lane adopts the current title without typing `/rename`.
 - **Status belongs to agterm, role belongs to the name.** The lane never writes agent status: agterm's own Claude adapter does, alone, so the glyph keeps the turn state (active / blocked / completed). Role shows as the emoji and the colour of the sidebar name.
 - **A reboot brings the pair back** — each Claude or Codex pane arms a record with its live session id, and agterm's `app.launched` hook restarts every armed pane that came back as a bare shell.
@@ -37,6 +38,9 @@ without changing panes. Use `/recall --report <description>` for a list of match
 - **Closed.** In a local Live pane, the helper replaces the finder with Claude in the matched project directory.
   The new shell applies the saved title or a short session label. The sidebar label belongs to the whole split.
   Resuming by ID can restore the earlier permission mode. A simultaneous resume elsewhere can still race this check.
+- **Draft.** With `--draft` the helper reads one line from stdin and leaves it in the input box, unsent. A closed
+  session starts with Claude's hidden `--prefill` flag, or without the draft when the installed Claude lacks it. In an
+  open session the text is pasted, only when the input box is on screen and empty. `draft` in the JSON says what happened.
 - **Launchers and profiles.** Claude may run under a launcher such as `clausona run`: the helper checks that the
   calling Claude descends from the pane's shell and holds its terminal, not the program name. When `CLAUDE_CONFIG_DIR`
   is set, the resumed session and both printed commands keep it.

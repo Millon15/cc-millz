@@ -1,11 +1,14 @@
 """Resolve a Claude conversation and focus or replace a verified local Live pane."""
 
 import json
+import mmap
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import NamedTuple
 
@@ -13,6 +16,9 @@ ENV = os.environ
 ROOT = Path(ENV.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 STATE = Path(ENV.get("AGTERM_LANES_STATE") or Path(ENV.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "agterm-lanes")
 UUID = re.compile(r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}")
+EMPTY_COMPOSER_COLUMN = 2
+COMPOSER = re.compile(r"^─{10}.*\n❯", re.MULTILINE)
+PASTE_TIMEOUT = float(ENV.get("LANE_DRAFT_WAIT_S") or 5)
 
 
 class Process(NamedTuple):
@@ -37,18 +43,18 @@ class Pane(NamedTuple):
         return ("--window", self.window, "--target", self.session)
 
 
-def finish(reason, status=3, action="refuse", done=False, resume=None, finder=None):
-    print(json.dumps(dict(action=action, done=done, reason=reason, resume=resume, finder=finder)))
+def finish(reason, status=3, action="refuse", done=False, resume=None, finder=None, draft=None):
+    print(json.dumps(dict(action=action, done=done, reason=reason, resume=resume, finder=finder, draft=draft)))
     sys.exit(status)
 
 
-def command(*args):
-    return subprocess.run(args, check=True, capture_output=True, text=True, timeout=15,
+def command(*args, stdin=None):
+    return subprocess.run(args, check=True, capture_output=True, text=True, timeout=15, input=stdin,
                           env={**ENV, "TZ": "UTC", "LC_ALL": "C"}).stdout
 
 
-def ctl(*args):
-    return command(ENV["AGTERMCTL"], *args, "--socket", ENV["AGTERM_SOCKET"])
+def ctl(*args, stdin=None):
+    return command(ENV["AGTERMCTL"], *args, "--socket", ENV["AGTERM_SOCKET"], stdin=stdin)
 
 
 def read_ctl(*args):
@@ -61,11 +67,31 @@ def quoted(path):
     return shlex.quote(str(path))
 
 
-def resume_command(sid):
+def quoted_text(text):
+    """zsh and fish read a backslash inside single quotes differently, so each one gets double quotes."""
+    return '"\\\\"'.join(shlex.quote(part) for part in text.split("\\"))
+
+
+def resume_command(sid, draft=""):
     """A restarted pane gets a clean login shell, which would resume on the default profile."""
     profile = ENV.get("CLAUDE_CONFIG_DIR")
     prefix = f"CLAUDE_CONFIG_DIR={quoted(Path(profile))} " if profile else ""
-    return f"{prefix}claude --resume {sid}"
+    prefill = f" --prefill={quoted_text(draft)}" if draft else ""
+    return f"{prefix}claude --resume {sid}{prefill}"
+
+
+def read_draft():
+    """One line without control characters: a newline or an escape sequence could submit it."""
+    return " ".join("".join(char if char.isprintable() else " " for char in sys.stdin.read()).split())
+
+
+def supports_prefill():
+    """The flag is hidden from --help, and an unknown flag would stop Claude after the finder is gone."""
+    executable = shutil.which("claude")
+    if not executable:
+        return False
+    with open(executable, "rb") as binary, mmap.mmap(binary.fileno(), 0, access=mmap.ACCESS_READ) as content:
+        return content.find(b"--prefill") != -1
 
 
 def transcript(target):
@@ -215,6 +241,43 @@ def focus(pane):
         finish("Focus outcome unknown. The target is open. Do not resume it again", 5, "focus")
 
 
+def composer(pane):
+    """The input box and what is below it, or nothing: the same text may stand higher up in the conversation."""
+    text = ctl("session", "text", *pane.address(), "--pane-id", pane.token)
+    boxes = list(COMPOSER.finditer(text))
+    return text[boxes[-1].start():] if boxes else ""
+
+
+def composer_refusal(pane):
+    """A dialog reports the empty composer's column too, so the box itself must be on screen."""
+    if not composer(pane):
+        return "the session shows no input box"
+    column = int(ctl("surface", "cursor", "--window", pane.window, "--target", pane.session, "--pane-id", pane.token))
+    return None if column == EMPTY_COMPOSER_COLUMN else "the input box already holds text"
+
+
+def shows(pane, draft):
+    content = "".join(composer(pane).split())
+    return "".join(draft.split()) in content or "[Pastedtext" in content
+
+
+def paste(pane, draft):
+    """Never presses Return, and never fails the switch: the target is already open and focused."""
+    try:
+        refusal = composer_refusal(pane)
+        if refusal:
+            return f"not pasted: {refusal}"
+        ctl("session", "paste", *pane.address(), "--pane-id", pane.token, "--stdin", stdin=draft)
+        deadline = time.monotonic() + PASTE_TIMEOUT
+        while time.monotonic() < deadline:
+            if shows(pane, draft):
+                return "pasted"
+            time.sleep(0.2)
+        return "unknown: pasted, but not seen in the input box"
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return "unknown: agterm did not confirm the paste"
+
+
 def restart(line):
     try:
         ctl("session", "restart", "--window", ENV["AGTERM_WINDOW_ID"], "--target", ENV["AGTERM_SESSION_ID"],
@@ -224,30 +287,43 @@ def restart(line):
 
 
 def parse(args):
-    check = args[:1] == ["--check"]
-    if len(args) != 1 + int(check) or not UUID.fullmatch(args[-1]):
-        finish("Usage: agterm-switch.sh [--check] <session-id>", 2)
+    flags = args[:-1]
+    if not args or not UUID.fullmatch(args[-1]) or flags not in ([], ["--check"], ["--draft"], ["--check", "--draft"]):
+        finish("Usage: agterm-switch.sh [--check] [--draft] <session-id>, with the draft on stdin", 2)
     target = args[-1].lower()
     sid = ENV.get("CLAUDE_CODE_SESSION_ID", "")
     if not UUID.fullmatch(sid) or target == sid.lower() or not ENV.get("AGTERM_SOCKET"):
         finish("Need a different target and a local Claude finder in agterm")
-    return target, check
+    return target, "--check" in flags, read_draft() if "--draft" in flags else ""
+
+
+def switch(line, draft, prefill, check):
+    if not check:
+        restart(line)
+    if draft and not prefill:
+        return "not placed: this Claude has no --prefill"
+    return ("will prefill" if check else "prefilled") if draft else None
+
+
+def open_target(pane, draft, check):
+    if check:
+        return "will paste if the input box is empty" if draft else None
+    focus(pane)
+    return paste(pane, draft) if draft else None
 
 
 def main(args):
-    target, check = parse(args)
+    target, check, draft = parse(args)
     cwd, label = metadata(target)
-    resume = f"cd {cwd} && {resume_command(target)}"
+    prefill = draft if draft and supports_prefill() else ""
+    resume = f"cd {cwd} && {resume_command(target, prefill)}"
     lane = quoted(Path(__file__).resolve().parent) + "/agterm-lane.sh"
-    line = f"cd {cwd} && sh {lane} --resumed {shlex.quote(label)} && {resume_command(target)}"
+    line = f"cd {cwd} && sh {lane} --resumed {shlex.quote(label)} && {resume_command(target, prefill)}"
     if len(line.encode()) > 4096:
-        finish("Restart command exceeds agterm's limit")
+        finish("Restart command exceeds agterm's limit. A shorter draft may fit")
     finder, pane = destination(target)
-    if not check and pane:
-        focus(pane)
-    elif not check:
-        restart(line)
-    finish("Checked" if check else "Accepted", 0, "focus" if pane else "switch", not check, resume, finder)
+    placed = open_target(pane, draft, check) if pane else switch(line, draft, prefill, check)
+    finish("Checked" if check else "Accepted", 0, "focus" if pane else "switch", not check, resume, finder, placed)
 
 
 if __name__ == "__main__":
