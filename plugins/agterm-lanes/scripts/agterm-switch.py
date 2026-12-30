@@ -15,6 +15,17 @@ STATE = Path(ENV.get("AGTERM_LANES_STATE") or Path(ENV.get("XDG_STATE_HOME") or 
 UUID = re.compile(r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}")
 
 
+class Process(NamedTuple):
+    parent: int
+    group: int
+    terminal_group: int
+    started: str
+    name: str
+
+    def in_foreground(self):
+        return self.group == self.terminal_group
+
+
 class Pane(NamedTuple):
     window: str
     session: str
@@ -50,6 +61,13 @@ def quoted(path):
     return shlex.quote(str(path))
 
 
+def resume_command(sid):
+    """A restarted pane gets a clean login shell, which would resume on the default profile."""
+    profile = ENV.get("CLAUDE_CONFIG_DIR")
+    prefix = f"CLAUDE_CONFIG_DIR={quoted(Path(profile))} " if profile else ""
+    return f"{prefix}claude --resume {sid}"
+
+
 def transcript(target):
     matches = list((ROOT / "projects").glob("*/" + target + ".jsonl"))
     if len(matches) != 1 or matches[0].is_symlink() or not matches[0].is_file():
@@ -80,10 +98,11 @@ def metadata(target):
 
 def processes():
     table = {}
-    for line in command("ps", "-ax", "-o", "pid=,ppid=,lstart=,comm=").splitlines():
-        fields = line.split(None, 7)
-        if len(fields) == 8:
-            table[int(fields[0])] = (int(fields[1]), " ".join(fields[2:7]), Path(fields[7]).name)
+    for line in command("ps", "-ax", "-o", "pid=,ppid=,pgid=,tpgid=,lstart=,comm=").splitlines():
+        fields = line.split(None, 9)
+        if len(fields) == 10:
+            pid, parent, group, terminal_group = map(int, fields[:4])
+            table[pid] = Process(parent, group, terminal_group, " ".join(fields[4:9]), Path(fields[9]).name)
     return table
 
 
@@ -91,7 +110,7 @@ def ancestors(pid, table):
     chain = []
     while pid in table and pid not in chain:
         chain.append(pid)
-        pid = table[pid][0]
+        pid = table[pid].parent
     return chain
 
 
@@ -103,7 +122,7 @@ def registered(sid, records, table):
         pid = record["pid"]
         if pid not in table:
             continue
-        if table[pid][1] != " ".join(record["procStart"].split()):
+        if table[pid].started != " ".join(record["procStart"].split()):
             continue
         live.append(record)
     return live
@@ -121,16 +140,14 @@ def locate(window, session, token):
                 continue
             for surface in node.get("surfaces", []):
                 side = surface["id"].split(":")[-1]
-                if side not in ("left", "right") or surface.get("paneID") != token or not surface.get("backedByZmx"):
-                    continue
-                argv = node.get("splitForeground" if side == "right" else "foreground")
-                if argv and Path(argv[0]).name == "claude":
+                if side in ("left", "right") and surface.get("paneID") == token and surface.get("backedByZmx"):
                     return Pane(window, session, token, side, bool(node.get("hasSplit")))
     return None
 
 
 def owns(pane, pid, table, entries):
-    if not pane:
+    """Process facts, not the pane's program name: a launcher such as clausona is what agterm sees there."""
+    if not pane or not table[pid].in_foreground():
         return False
     leaders = [item.get("leaderPID") for item in entries
                if item.get("sessionID") == pane.session and item.get("pane") == pane.side]
@@ -146,12 +163,12 @@ def finder_command(sid, records, table, entries):
     chain = ancestors(os.getpid(), table)
     if str(pid) != ENV.get("CLAUDE_PID") or pid not in chain:
         finish("Caller is not a child of the finder")
-    if any(table[parent][2] == "claude" for parent in chain[:chain.index(pid)]):
+    if any(table[parent].name == "claude" for parent in chain[:chain.index(pid)]):
         finish("Nested Claude cannot replace the finder")
     pane = locate(ENV["AGTERM_WINDOW_ID"], ENV["AGTERM_SESSION_ID"], ENV["AGTERM_PANE_ID"])
     if not owns(pane, pid, table, entries):
         finish("Finder does not own this local Live pane")
-    return f"cd {quoted(Path(finder['cwd']))} && claude --resume {sid}"
+    return f"cd {quoted(Path(finder['cwd']))} && {resume_command(sid)}"
 
 
 def paired_tokens(target):
@@ -220,9 +237,9 @@ def parse(args):
 def main(args):
     target, check = parse(args)
     cwd, label = metadata(target)
-    resume = f"cd {cwd} && claude --resume {target}"
+    resume = f"cd {cwd} && {resume_command(target)}"
     lane = quoted(Path(__file__).resolve().parent) + "/agterm-lane.sh"
-    line = f"cd {cwd} && sh {lane} --resumed {shlex.quote(label)} && claude --resume {target}"
+    line = f"cd {cwd} && sh {lane} --resumed {shlex.quote(label)} && {resume_command(target)}"
     if len(line.encode()) > 4096:
         finish("Restart command exceeds agterm's limit")
     finder, pane = destination(target)

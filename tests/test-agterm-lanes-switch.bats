@@ -19,12 +19,12 @@ setup() {
 	register 101 "$CLAUDE_CODE_SESSION_ID" cli
 	jq -nc --arg cwd "$PROJECT" '{type:"user",entrypoint:"cli",cwd:$cwd,message:{content:"fix export"}}' >"$TRANSCRIPT"
 	echo '{"type":"custom-title","customTitle":"Fix export"}' >>"$TRANSCRIPT"
-	stub ps 'printf "%s 101 Fri Dec 25 20:50:36 2026 python\n" "$PPID"
-		echo "101 10 Fri Dec 25 20:45:36 2026 claude"
-		echo "202 20 Fri Dec 25 20:45:36 2026 claude"
-		echo "10 1 Fri Dec 25 20:41:36 2026 zsh"
-		echo "20 1 Fri Dec 25 20:41:36 2026 zsh"'
-	stub claude 'printf "%s|%s\n" "$PWD" "$*" >"$TMP/resumed"'
+	stub ps 'printf "%s 101 90 0 Fri Dec 25 20:50:36 2026 python\n" "$PPID"
+		echo "101 10 101 101 Fri Dec 25 20:45:36 2026 claude"
+		echo "202 20 202 202 Fri Dec 25 20:45:36 2026 claude"
+		echo "10 1 10 101 Fri Dec 25 20:41:36 2026 zsh"
+		echo "20 1 20 202 Fri Dec 25 20:41:36 2026 zsh"'
+	stub claude 'printf "%s|%s|%s\n" "${CLAUDE_CONFIG_DIR:-default}" "$PWD" "$*" >"$TMP/resumed"'
 	stub agtermctl 'case "$*" in
 		*"--socket $AGTERM_SOCKET") ;;
 		*) exit 9 ;;
@@ -71,10 +71,34 @@ refused() {
 	run bash "$SWITCH" "$TARGET"
 	[ "$status" = 0 ]
 	grep -F 'session restart --window W1 --target S1 --pane-id P1 --command' "$TMP/log"
-	bash -c "$(cat "$TMP/line")"
-	[ "$(cat "$TMP/resumed")" = "$PROJECT|--resume $TARGET" ]
+	env -u CLAUDE_CONFIG_DIR bash -c "$(cat "$TMP/line")"
+	[ "$(cat "$TMP/resumed")" = "$CLAUDE_CONFIG_DIR|$PROJECT|--resume $TARGET" ]
 	grep -F 'session rename 🐛 Fix-Export --target S1 --window W1' "$TMP/log"
 	[ "$(grep -c 'session type' "$TMP/log")" = 0 ]
+}
+
+# clausona shape: zsh (10) > node (100) > claude (101), one process group, and agterm reports node.
+wrapped_finder() {
+	jq '(.. | objects | select(.id? == "S1") | .foreground) = ["node","/bin/clausona","run","claude:work"]' \
+		"$TMP/W1" >"$TMP/wrapped"
+	mv "$TMP/wrapped" "$TMP/W1"
+	export TERMINAL_GROUP="$1"
+	stub ps 'printf "%s 101 90 0 Fri Dec 25 20:50:36 2026 python\n" "$PPID"
+		echo "101 100 100 $TERMINAL_GROUP Fri Dec 25 20:45:36 2026 claude"
+		echo "100 10 100 $TERMINAL_GROUP Fri Dec 25 20:45:35 2026 node"
+		echo "10 1 10 $TERMINAL_GROUP Fri Dec 25 20:41:36 2026 zsh"'
+}
+
+@test "a finder started through a launcher can switch and prints its profile in both commands" {
+	wrapped_finder 100
+	run bash "$SWITCH" --check "$TARGET"
+	[ "$status" = 0 ]
+	jq -e '.action=="switch" and ([.resume, .finder] | all(contains("CLAUDE_CONFIG_DIR=" + env.CLAUDE_CONFIG_DIR + " claude")))' <<<"$output"
+}
+
+@test "a finder that does not hold the terminal cannot be replaced" {
+	wrapped_finder 300
+	refused 3 "$TARGET"
 }
 
 @test "a live target without a verified pair cannot be reopened" {
@@ -138,9 +162,9 @@ open_target() {
 @test "headless caller or recycled finder PID cannot switch" {
 	register 101 "$CLAUDE_CODE_SESSION_ID" sdk-cli
 	refused 3 "$TARGET"
-	stub ps 'printf "%s 101 Fri Dec 25 20:50:36 2026 python\n" "$PPID"
-		echo "101 10 Fri Dec 25 20:49:36 2026 claude"
-		echo "10 1 Fri Dec 25 20:41:36 2026 zsh"'
+	stub ps 'printf "%s 101 90 0 Fri Dec 25 20:50:36 2026 python\n" "$PPID"
+		echo "101 10 101 101 Fri Dec 25 20:49:36 2026 claude"
+		echo "10 1 10 101 Fri Dec 25 20:41:36 2026 zsh"'
 	register 101 "$CLAUDE_CODE_SESSION_ID" cli
 	refused 3 "$TARGET"
 }

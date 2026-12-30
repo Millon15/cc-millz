@@ -37,6 +37,9 @@ without changing panes. Use `/recall --report <description>` for a list of match
 - **Closed.** In a local Live pane, the helper replaces the finder with Claude in the matched project directory.
   The new shell applies the saved title or a short session label. The sidebar label belongs to the whole split.
   Resuming by ID can restore the earlier permission mode. A simultaneous resume elsewhere can still race this check.
+- **Launchers and profiles.** Claude may run under a launcher such as `clausona run`: the helper checks that the
+  calling Claude descends from the pane's shell and holds its terminal, not the program name. When `CLAUDE_CONFIG_DIR`
+  is set, the resumed session and both printed commands keep it.
 - **Check first.** `bash agterm-switch.sh --check <uuid>` runs the Python 3 checks without changing focus or restarting.
   Run it from Claude's Bash tool. It needs the interactive Claude registry, a complete zmx inventory and permission
   to inspect process ancestry. Scratch terminals and ambiguous project directories are refused.

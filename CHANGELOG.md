@@ -1,5 +1,15 @@
 # Changelog
 
+## agterm-lanes v0.6.2 - 2026-12-30
+
+### Fixed
+
+- `/recall --switch` works in a pane where a launcher started Claude, for example `clausona run`. It refused with
+  "Finder does not own this local Live pane", because agterm reports the launcher as the pane's program. The helper
+  now checks that Claude descends from the pane's shell and holds its terminal.
+- The resumed session keeps the finder's `CLAUDE_CONFIG_DIR`. The restarted pane has a clean login shell, so Claude
+  would have opened on the default profile and its account.
+
 ## autopilot v0.1.0 - 2026-12-28
 
 ### Added
