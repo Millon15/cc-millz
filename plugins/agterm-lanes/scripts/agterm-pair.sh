@@ -83,7 +83,7 @@ pane_agent() {
 	local own
 	own=$(own_agent) || return 1
 	[ "${own%% *}" = "$1" ] || return 1
-	case " ${own#* } " in *" exec "* | *" -p "* | *" --print "*) return 1 ;; esac
+	case " $(without_draft "${own#* }") " in *" exec "* | *" -p "* | *" --print "*) return 1 ;; esac
 }
 
 # The Codex peer launch, reduced to the flags peer-chat-spawn sets: --no-daemon, one --add-dir, --model, and the

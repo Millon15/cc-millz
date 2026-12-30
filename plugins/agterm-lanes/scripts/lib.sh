@@ -69,8 +69,13 @@ is_claude_argv() {
 	return 1
 }
 
+# --prefill comes last and carries the user's words, which may quote a flag.
+without_draft() {
+	printf '%s' "${1%% --prefill=*}"
+}
+
 is_headless_argv() {
-	case " $1 " in
+	case " $(without_draft "$1") " in
 	*" -p "* | *" --print "* | *" --output-format "* | *" --output-format="*) return 0 ;;
 	esac
 	return 1

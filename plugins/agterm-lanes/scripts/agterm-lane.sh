@@ -102,6 +102,13 @@ session_is_selected() {
 			>/dev/null 2>&1
 }
 
+# The Return in `/rename` would submit an unsent draft. An unreadable cursor counts as empty, as before.
+holds_draft() {
+	column=$(ctl surface cursor --target "surface:$AGTERM_SESSION_ID:left" ${AGTERM_WINDOW_ID:+--window "$AGTERM_WINDOW_ID"} 2>/dev/null)
+	case "$column" in '' | *[!0-9]*) return 1 ;; esac
+	[ "$column" -gt 2 ]
+}
+
 type_rename() {
 	printf '/rename\n' | ctl session type --stdin --target "$AGTERM_SESSION_ID" >/dev/null 2>&1
 }
@@ -110,6 +117,11 @@ type_rename() {
 # prompt box?". A background lane cannot hold a draft the user is editing, so guarding it on window
 # idleness blocked every lane that finished while the user worked in a different one.
 type_rename_when_safe() {
+	holds_draft && {
+		log "RETRY: unsent text in the input box, releasing claim"
+		release_claim
+		return 1
+	}
 	session_is_selected || {
 		type_rename
 		return 0

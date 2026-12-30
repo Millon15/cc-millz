@@ -1,6 +1,6 @@
 ---
 description: Answer a question from past agent sessions (Claude, Codex, OpenCode, Cursor, Antigravity) with a swarm of subagents. Use for "read claude sessions history" or "what did I decide yesterday". `--switch` reopens a past Claude session, only when the user asks to resume one. `--report` lists sessions.
-argument-hint: "[--switch | --report | --small] <question or description>"
+argument-hint: "[--switch [--draft <text>] | --report | --small] <question or description>"
 allowed-tools: Workflow, Agent, Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/recall-read.py" *), Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/recall-search.py" *), Bash(cat "${CLAUDE_PLUGIN_ROOT}/references/recall-sessions.md"), Read(//private/tmp/recall.*/**), Read(//tmp/recall.*/**)
 ---
 

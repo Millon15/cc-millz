@@ -29,6 +29,34 @@
 
 - Sync the shared receipt state machine.
 
+## essentials v0.13.0 - 2026-12-30
+
+### Added
+
+- `/recall --switch` carries a draft into the session it opens: the link or task from your request, or `--draft <text>`.
+  It stays unsent in the input box. Needs agterm-lanes v0.7.0; an older one switches without the draft.
+
+## agterm-lanes v0.7.0 - 2026-12-30
+
+### Added
+
+- `agterm-switch.sh --draft` reads a line from stdin and leaves it unsent in the opened session. A closed session starts
+  with Claude's `--prefill` flag. An open one gets a paste, only when its input box is on screen and empty.
+
+### Fixed
+
+- The lane no longer types `/rename` and Return into an input box that holds unsent text, which would have sent it.
+
+## agterm-lanes v0.6.2 - 2026-12-30
+
+### Fixed
+
+- `/recall --switch` works in a pane where a launcher started Claude, for example `clausona run`. It refused with
+  "Finder does not own this local Live pane", because agterm reports the launcher as the pane's program. The helper
+  now checks that Claude descends from the pane's shell and holds its terminal.
+- The resumed session keeps the finder's `CLAUDE_CONFIG_DIR`. The restarted pane has a clean login shell, so Claude
+  would have opened on the default profile and its account.
+
 ## autopilot v0.1.0 - 2026-12-28
 
 ### Added
