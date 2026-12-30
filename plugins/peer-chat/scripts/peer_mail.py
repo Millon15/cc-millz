@@ -142,6 +142,26 @@ class Reader(recipe.Waiter):
                 hub("conversation", "--id", conversation, "--transcript", event["transcript_path"],
                     "--source", source)
 
+    def current(self, reg, conversation=None):
+        return (reg.get("session") == self.sid and reg.get("pid") == self.parent
+                and (conversation is None or reg.get("conversation") == conversation))
+
+    def interrupt(self, conversation):
+        # Interrupt ignores asyncRewake. Only the waiter may output or acknowledge mail.
+        with self.delivery() as reg:
+            if self.current(reg, conversation):
+                recipe.remove(self.busy_path)
+        return 0
+
+    def ensure_waiter(self, conversation):
+        if not self.current(recipe.read_json(self.record) or {}, conversation):
+            return 0
+        waiter = recipe.read_json(self.waiter_path) or {}
+        if waiter.get("parent") == self.parent and recipe.pid_alive(waiter.get("pid")):
+            return 0
+        # A mail wake consumed the previous waiter. The recipe lock still decides who listens.
+        return self.serve()
+
     def letter(self, mid, reg):
         if reg.get("retry", 0) > time.time():
             return None
@@ -163,9 +183,7 @@ class Reader(recipe.Waiter):
 
     def deliver_one(self, messages, conversation=None):
         with self.delivery() as reg:
-            if reg.get("session") != self.sid or reg.get("pid") != self.parent:
-                return False
-            if conversation is not None and conversation != reg["conversation"]:
+            if not self.current(reg, conversation):
                 return False
             if conversation is None and self.busy():
                 return False
@@ -227,12 +245,20 @@ def claude_hook():
         return 0
     reader = Reader(sid, pane)
     try:
+        conversation = event["session_id"]
         if name == "PostToolUse":
-            return reader.after_tool(event["session_id"])
+            return reader.after_tool(conversation)
+        if name == "Interrupt":
+            return reader.interrupt(conversation)
         if name == "SessionStart":
             reader.register(event)
-        if name in ("SessionStart", "Stop", "UserPromptSubmit"):
+        if name in ("SessionStart", "Stop"):
             return reader.run(name, event.get("source", ""))
+        if name == "UserPromptSubmit":
+            reader.run(name, "")
+        if name in ("UserPromptSubmit", "PreToolUse") or (
+                name == "Notification" and event.get("notification_type") == "idle_prompt"):
+            return reader.ensure_waiter(conversation)
     except (OSError, recipe.ChatError, KeyError, ValueError, subprocess.SubprocessError) as error:
         reader.log(str(error))
     return 0

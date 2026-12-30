@@ -18,8 +18,12 @@ on message /full/path/to/mailbox-chat.py agterm-hook --codex /full/path/to/codex
 ```
 
 Reload the agterm hooks and restart each agent. Never run two readers on the same pane.
-Claude takes peer mail between turns through the SessionStart or Stop waiter. The optional hub CLI
-can also supply addressed letters after a tool call. Codex needs `--no-daemon` and a first prompt.
+Claude takes peer mail between turns. SessionStart and Stop start a waiter. UserPromptSubmit and
+PreToolUse replace a missing waiter, for example after mail started a turn. Claude Code 2.1.335+
+reports Escape through [Interrupt](https://code.claude.com/docs/en/hooks#interrupt), which clears
+the busy mark for the current conversation. If a mail-started turn ends before the first tool,
+the reader can restart at the next idle notification or prompt. The optional hub CLI can also
+supply addressed letters after a tool call. Codex needs `--no-daemon` and a first prompt.
 Agterm hands each message to the registered thread through `codex queue`. Keep the recipe's registration
 folder in `~/Library/Application Support/agterm-mailbox-chat`, outside writable project paths.
 

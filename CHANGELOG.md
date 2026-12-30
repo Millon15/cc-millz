@@ -1,5 +1,10 @@
 # Changelog
 
+## peer-chat v0.26.2 - 2026-12-30
+
+- Resume mailbox delivery after Claude Code interrupts a turn, including Escape at a tool permission prompt.
+  The reader checks the session, pane, conversation and parent process before clearing the busy mark.
+
 ## peer-chat v0.26.1 - 2026-12-30
 
 - Wait up to ten seconds for startup commands in a new companion's left pane to finish.

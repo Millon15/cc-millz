@@ -58,6 +58,44 @@
           }
         ]
       }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/mailbox-chat.py\" claude-hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/mailbox-chat.py\" claude-hook",
+            "timeout": 2000000,
+            "asyncRewake": true,
+            "rewakeSummary": "chat received"
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "idle_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/mailbox-chat.py\" claude-hook",
+            "timeout": 2000000,
+            "asyncRewake": true,
+            "rewakeSummary": "chat received"
+          }
+        ]
+      }
     ]
   }
 }

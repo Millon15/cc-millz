@@ -59,6 +59,82 @@ class Letters(unittest.TestCase):
             self.assertEqual(0, mail.claude_hook())
         return output.getvalue()
 
+    def hook(self, name, session="old", **fields):
+        event = dict(hook_event_name=name, session_id=session, **fields)
+        with patch("sys.stdin", io.StringIO(json.dumps(event))):
+            return mail.claude_hook()
+
+    def test_interrupt_releases_existing_reader_without_waking_itself(self):
+        with patch.object(mail.Reader, "serve") as serve:
+            mail.recipe.write_json(self.reader.waiter_path, {"parent": self.reader.parent, "pid": os.getpid()})
+            self.assertEqual(0, self.hook("UserPromptSubmit", prompt="work"))
+            self.assertTrue(self.reader.busy())
+            self.assertEqual(0, self.hook("Interrupt", source="user", reason="stop"))
+            self.assertFalse(self.reader.busy())
+            serve.assert_not_called()
+        with contextlib.redirect_stderr(io.StringIO()) as output:
+            self.assertEqual(2, self.reader.loop())
+        self.assertEqual("Chat from codex: later", output.getvalue())
+        self.assertEqual(["p"], self.acks())
+
+    def test_mail_woken_turn_rearms_before_a_permission_and_recovers_on_escape(self):
+        self.mail.pop(0)
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(2, self.reader.serve())
+        self.assertFalse(Path(self.reader.waiter_path).exists())
+        self.assertTrue(self.reader.busy())
+        self.events.clear()
+        self.mail = [dict(id="next", body="[cc caf25679]")]
+        def interrupt(_reader, _seconds):
+            self.assertEqual([], self.acks())
+            self.assertTrue(self.reader.busy())
+            self.assertEqual(0, self.hook("Interrupt", source="user", reason="permission_denied"))
+            self.assertFalse(self.reader.busy())
+        with patch.object(mail.Reader, "pause", interrupt), contextlib.redirect_stderr(io.StringIO()) as output:
+            self.assertEqual(2, self.hook("PreToolUse", tool_name="Bash"))
+        self.assertEqual("a message", output.getvalue())
+        self.assertIn(["hub", "letter", "caf25679", "--conversation", "old"], self.events)
+        self.assertEqual(["next"], self.acks())
+        self.assertTrue(self.reader.busy())
+
+    def test_interrupt_text_is_data_and_stale_hooks_do_not_release_mail(self):
+        marker = "[Request interrupted by user for tool use]"
+        self.mail.pop()
+        with patch.object(mail.Reader, "serve", return_value=0):
+            self.hook("UserPromptSubmit", prompt=marker)
+            self.hook("PostToolUse", tool_response=marker)
+            self.hook("Interrupt", session="stale", reason="stop")
+            self.hook("Interrupt", reason="stop", agent_id="other")
+            with patch.object(mail.recipe.os, "getppid", return_value=999999):
+                self.hook("Interrupt", reason="stop")
+        self.assertTrue(self.reader.busy())
+        self.assertFalse(self.reader.deliver_one(self.mail))
+        self.assertEqual([], self.acks())
+
+    def test_user_prompt_replaces_missing_waiter_before_any_tool(self):
+        def escape(_reader, _seconds):
+            self.assertTrue(self.reader.busy())
+            self.hook("Interrupt", source="user", reason="stop")
+            self.assertFalse(self.reader.busy())
+        with patch.object(mail.Reader, "pause", escape), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(2, self.hook("UserPromptSubmit", prompt="think"))
+        self.assertEqual(["p"], self.acks())
+
+    def test_idle_prompt_can_restore_a_missing_waiter(self):
+        self.reader.mark_busy()
+        self.hook("Interrupt", source="user", reason="stop")
+        with contextlib.redirect_stderr(io.StringIO()) as output:
+            self.assertEqual(2, self.hook("Notification", notification_type="idle_prompt"))
+        self.assertEqual("Chat from codex: later", output.getvalue())
+        self.assertEqual(["p"], self.acks())
+
+    def test_interrupt_does_not_depend_on_async_rewake(self):
+        hooks = json.loads((SCRIPTS.parent / "hooks/hooks.json").read_text())["hooks"]
+        self.assertNotIn("asyncRewake", hooks["Interrupt"][0]["hooks"][0])
+        for event in ("PreToolUse", "UserPromptSubmit", "Notification"):
+            self.assertTrue(hooks[event][0]["hooks"][0]["asyncRewake"])
+        self.assertEqual("idle_prompt", hooks["Notification"][0]["matcher"])
+
     def test_tool_leaves_peer_mail(self):
         self.reader.mark_busy()
         self.assertEqual(json.loads(self.tool()), {"hookSpecificOutput": {
