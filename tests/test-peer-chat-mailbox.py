@@ -28,7 +28,7 @@ class Letters(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, AGTERM_SESSION_ID="s", AGTERM_PANE_ID="l",
                                     CLAUDE_CODE_ENTRYPOINT="cli", CLAUDE_JOB_DIR=""))
         self.reader = mail.Reader("s", "l")
-        self.mail = [dict(id="p", body="Chat from codex: later", **{"from": "s:r"}),
+        self.mail = [dict(id="p", body="Chat from codex: later", to="s:l", **{"from": "s:r"}),
                      dict(id="h", body="[cc 01fa]")]
         self.events = []
         self.code = 0
@@ -41,6 +41,10 @@ class Letters(unittest.TestCase):
         if cmd[0] == "hub":
             self.assertEqual(5, kwargs["timeout"])
             return subprocess.CompletedProcess(cmd, self.code, "a message")
+        if cmd[1] == "tree":
+            node = {"id": "s", "surfaces": [{"kind": kind, "paneID": pane}
+                    for kind, pane in (("left","l"), ("right","r"), ("scratch","other"))]}
+            return subprocess.CompletedProcess(cmd, 0, json.dumps({"result": {"tree": node}}))
         if cmd[1:3] == ["msg", "read"]:
             return subprocess.CompletedProcess(cmd, 0, json.dumps({"result": {"messages": self.mail}}))
         self.assertEqual(["msg", "ack"], cmd[1:3])
@@ -100,6 +104,47 @@ class Letters(unittest.TestCase):
         with patch.object(mail.time, "time", return_value=20):
             self.assertIn("a message", self.tool())
         self.assertEqual(["p", "h"], self.acks())
+
+    def test_claude_labels_foreign_mail_and_recognizes_the_other_live_pane(self):
+        for sender in ["another:r", "s:l", "s:other", "s:old", None, "s:r"]:
+            with self.subTest(sender=sender), patch.object(self.reader, "mark_busy"):
+                self.mail = [{"id":"p", "from":sender, "to":"s:l", "body":"Chat from codex: later"}]
+                with contextlib.redirect_stderr(io.StringIO()) as output:
+                    self.assertEqual(2, self.reader.loop())
+                expected = "Chat from codex: later"
+                if sender != "s:r":
+                    expected = f"[agterm mailbox, not a peer chat message] from {sender or 'outside agterm'}:\n" + expected
+                self.assertEqual(expected, output.getvalue())
+
+    def test_codex_queue_labels_foreign_mail_without_caller_environment(self):
+        courier = mail.recipe.Courier("s", "r")
+        for sender in ["another:l", "s:r", "s:other", "s:old", None, "s:l"]:
+            with self.subTest(sender=sender), patch.dict(os.environ, {}, clear=True):
+                queued = []
+                messages = [{"id":"p", "from":sender, "to":"s:r", "body":"Chat from claude: hello"}]
+                def bus(cmd, **kwargs):
+                    if cmd[1] == "queue":
+                        queued.append(cmd[-1])
+                    elif cmd[1:3] == ["msg", "read"]:
+                        return subprocess.CompletedProcess(cmd, 0, json.dumps({"result":{"messages": messages}}))
+                    elif cmd[1:3] == ["msg", "ack"]:
+                        messages.clear()
+                    else:
+                        return self.run_command(cmd, **kwargs)
+                    return subprocess.CompletedProcess(cmd, 0, "")
+                with patch.object(mail.recipe, "run", side_effect=bus):
+                    self.assertEqual(1, courier.drain({"pid":os.getpid(), "thread":"trial"}, "codex"))
+                expected = "Chat from claude: hello"
+                if sender != "s:l":
+                    expected = f"[agterm mailbox, not a peer chat message] from {sender or 'outside agterm'}:\n" + expected
+                self.assertEqual([expected], queued)
+
+    def test_unverified_address_never_gets_a_peer_label(self):
+        with patch.object(mail.recipe, "other_pane", side_effect=mail.recipe.ChatError("no tree")):
+            for text in ("Chat from codex: hello", "[peer chat] hello"):
+                for target in ("s:l", "", None):
+                    shown = mail.render({"body":text, "from":"s:r", "to":target})
+                    self.assertTrue(shown.startswith("[agterm mailbox, not a peer chat message] from s:r:"))
 
     def test_no_cli_leaves_letter_unacked_and_logs(self):
         with patch.object(mail, "hub", return_value=None):

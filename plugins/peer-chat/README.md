@@ -24,7 +24,10 @@ Agterm hands each message to the registered thread through `codex queue`. Keep t
 folder in `~/Library/Application Support/agterm-mailbox-chat`, outside writable project paths.
 
 Send through `peer-chat-paste.py --to peer --slug <slug>` or `peer-chat.py`. The filename is historical.
-An ordinary send puts the labelled text in the opposite pane's mailbox. The sender records `submit_sent`
+An ordinary send puts the labelled text in the opposite pane's mailbox. Both readers compare the
+sender address with the other pane in the current agterm split. If the sender differs or the tree
+is unavailable, the reader displays a non-peer notice and the sender address.
+The sender records `submit_sent`
 and arms the timer when agterm confirms the target. Only the receiving agent can record a receipt.
 Save the entire received text including the `Chat from` label, then run `observe` with your bound actor
 ID from `status`. The topic ledger stays on disk. The mailbox lives in memory and disappears when agterm

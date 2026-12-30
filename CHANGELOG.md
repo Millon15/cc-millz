@@ -1,5 +1,10 @@
 # Changelog
 
+## peer-chat v0.25.1 - 2026-12-30
+
+- Check the sender against the opposite live pane before delivering peer-labelled mail to Claude or Codex.
+  Mail from a different session, a scratch pane or an unknown sender keeps the mailbox attribution.
+
 ## annotate-document v0.3.0 - 2026-12-30
 
 - Register the open review and its resolved questions with the optional hub CLI. Keep the terminal review usable if registration fails.

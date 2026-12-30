@@ -30,11 +30,26 @@ LETTER = re.compile(r"\[cc ([0-9a-f]{4,16})\]")
 original_render = recipe.render
 
 
+def from_peer(message):
+    # The Codex courier runs outside the reader's shell. Use the bus addresses in both paths.
+    session, _, pane = (message.get("to") or "").partition(":")
+    sender = message.get("from") or ""
+    if not session or not pane or not sender.startswith(session + ":"):
+        return False
+    try:
+        return sender == f"{session}:{recipe.other_pane(session, pane)}"
+    except (recipe.ChatError, OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
 def render(message):
     body = message.get("body", "")
-    if body.startswith("Chat from ") and message.get("from"):
+    if not body.startswith(("Chat from ", recipe.LABEL)):
+        return original_render(message)
+    if from_peer(message):
         return body
-    return original_render(message)
+    sender = message.get("from") or "outside agterm"
+    return f"[agterm mailbox, not a peer chat message] from {sender}:\n{body.rstrip()}"
 
 
 recipe.render = render
