@@ -66,6 +66,20 @@ Both success and partial results include `registered` and `resumed` for each sid
 matching the requested ID counts as resumed. Check the lead before sending work to the returned pane IDs.
 For an agent that still runs in a split, use `peer-chat-spawn.sh`.
 
+### Start a build after a long conversation
+
+`/peer-chat:build` saves the design before Claude Code runs `peer-chat-fresh.sh --peer`. The watcher
+pins the opposite pane by ID. It checks the harness, conversation, turn and empty input before typing
+`/compact` once. A Codex thread with only the pair launcher's READY prompt counts as fresh.
+
+The watcher checks for a new Claude compact boundary or a completed Codex compaction turn in the
+peer's own transcript. It resumes only the caller with `--peer-status`. An uncertain peer stays
+unconfirmed. If input changes after typing, inspect the pane before sending anything else.
+Once the caller's compact boundary appears, the peer has 300 seconds to finish. Set
+`PEER_CHAT_FRESH_PEER_TIMEOUT` to a positive number of seconds to change this wait independently
+of the caller's `PEER_CHAT_FRESH_TIMEOUT`. On timeout the caller resumes with `--peer-status timeout`.
+Without `--peer`, the script compacts only the calling Claude session.
+
 ## Core ideas
 
 - 🔎 **Design history.** When previous runs could change a decision, the Claude Code session that started
@@ -101,6 +115,7 @@ own configuration.
 | script | `scripts/vendor/peer-chat.py` | 🧱 the vendored engine: composer and caret checks, 197-byte marked events, submit confirmation |
 | script | `scripts/peer-chat-paste.py` | prepares tracked mail and handles legacy paste recovery |
 | script | `scripts/mailbox-chat.py` | 📬 Run the upstream recipe with the shared Claude reader in `peer_mail.py` |
+| script | `scripts/peer-chat-fresh.sh` | 🪟 Compact the caller and optionally its idle peer before a build |
 | script | `scripts/peer-chat-pair.sh` | 🪟 Start two agents in a fresh Live companion |
 | skill | `/peer-chat:design` | 💬 review an immutable proposal in the bundled webrev page and decide whether to build |
 | script | `scripts/peer-chat-review-page.py` | save validated answers to `NN-user-comments-vN.json` and resume an interrupted review with `--wait` |

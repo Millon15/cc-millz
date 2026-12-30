@@ -39,6 +39,11 @@ is omitted, use the initiator's topic state. For a build spanning repositories, 
 coordinator state path in the opening message. Every lane passes that path with `--state`
 on sends and freezes from another repo. Preserve the coordinator across resume.
 
+On the watcher's resume line, consume `--peer-status <result>` before parsing the other arguments.
+Report the peer outcome in one line (`compacted`, a skip reason or unconfirmed). For `check-input`,
+warn that the peer composer may still contain the command. Do not submit it. Resume at Phase 1
+with the saved design. Do not run the watcher again.
+
 Use the engine's timing budgets for blocking review asks. Ownership handovers and held
 experiments never get timers.
 
@@ -67,11 +72,13 @@ grow orchestration state. Every input form gets ONE task file, written by the in
    safer default, listed as `defaults taken`. A decision the user's authorization does not cover
    goes to the user before the first send.
 4. Fresh context: Claude Code in agterm, after a long conversation. Run
-   `peer-chat-fresh.sh --focus "<slug> build, design at <absolute design path>" --resume
-   "/peer-chat:build <absolute design path> --slug <slug>"` and end the turn: once the turn is over it
-   types `/compact`, waits for the compaction, then types the resume line, each submitted by a
-   separate Return. Exit 3 (another harness, no agterm, no session id): continue in this context.
-   Carry any explicit `--state <path>` in the resume line as well.
+   `peer-chat-fresh.sh --focus "<slug> build, design at <absolute design path>" --peer --resume
+   "/peer-chat:build <absolute design path> --slug <slug>"` and end the turn. Include any explicit
+   `--state <path>` in the resume line. The watcher compacts the caller and, when idle with an empty
+   composer, the peer in the other pane. It checks each session's own record before resuming the
+   caller. A missing, fresh, busy or unverified peer is skipped. A peer timeout does not stop the build.
+   Never retry `/compact`, send a manual Return or restart a peer for this step. Exit 3 (another harness,
+   no agterm or no caller transcript): continue in this context.
 
 Done when the file exists and `git status` shows the worktree you start from. Given an existing
 snapshot as `<design>`, Phase 0 is already done: continue at Phase 1.

@@ -1,5 +1,11 @@
 # Changelog
 
+## peer-chat v0.27.0 - 2026-12-30
+
+- Before a build after a long conversation, Claude Code can compact the other agent in the split too.
+  The watcher checks both transcripts and reports the peer result when the caller resumes. An unavailable
+  peer, a draft, a busy agent or a missing confirmation does not block the build.
+
 ## peer-chat v0.26.2 - 2026-12-30
 
 - Resume mailbox delivery after Claude Code interrupts a turn, including Escape at a tool permission prompt.

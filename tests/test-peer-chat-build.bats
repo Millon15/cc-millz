@@ -59,6 +59,8 @@ setup() {
 
 @test "peer-chat build: fresh context, freeze diff, batched rounds and security review" {
     assert_contains "${body}" "peer-chat-fresh.sh --focus"
+    assert_contains "${body}" "--peer --resume"
+    assert_contains "${body}" "--peer-status <result>"
     assert_contains "${body}" "peer-chat-freeze.py --slug <slug>"
     assert_contains "${body}" "whole round in ONE message"
     assert_contains "${body}" "At most two rounds per"

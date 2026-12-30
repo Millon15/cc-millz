@@ -18,11 +18,13 @@ MAIL_RECEIPT = (
 FRESH = {
     "peer-chat": (
         "Claude Code in agterm, after a long conversation. Run\n"
-        "   `peer-chat-fresh.sh --focus \"<slug> build, design at <absolute design path>\" --resume\n"
-        "   \"/peer-chat:build <absolute design path> --slug <slug>\"` and end the turn: once the turn is over it\n"
-        "   types `/compact`, waits for the compaction, then types the resume line, each submitted by a\n"
-        "   separate Return. Exit 3 (another harness, no agterm, no session id): continue in this context.\n"
-        "   Carry any explicit `--state <path>` in the resume line as well."
+        "   `peer-chat-fresh.sh --focus \"<slug> build, design at <absolute design path>\" --peer --resume\n"
+        "   \"/peer-chat:build <absolute design path> --slug <slug>\"` and end the turn. Include any explicit\n"
+        "   `--state <path>` in the resume line. The watcher compacts the caller and, when idle with an empty\n"
+        "   composer, the peer in the other pane. It checks each session's own record before resuming the\n"
+        "   caller. A missing, fresh, busy or unverified peer is skipped. A peer timeout does not stop the build.\n"
+        "   Never retry `/compact`, send a manual Return or restart a peer for this step. Exit 3 (another harness,\n"
+        "   no agterm or no caller transcript): continue in this context."
     ),
     "peer-chat-bg": (
         "none in this engine; after a long conversation the user may run `/compact`, then this\n"
@@ -41,7 +43,11 @@ BUILD_COORDINATOR = {
         "before resolving the design input. Verify the state and use its repo for Phase 0. When the flag\n"
         "is omitted, use the initiator's topic state. For a build spanning repositories, name one\n"
         "coordinator state path in the opening message. Every lane passes that path with `--state`\n"
-        "on sends and freezes from another repo. Preserve the coordinator across resume."
+        "on sends and freezes from another repo. Preserve the coordinator across resume.\n\n"
+        "On the watcher's resume line, consume `--peer-status <result>` before parsing the other arguments.\n"
+        "Report the peer outcome in one line (`compacted`, a skip reason or unconfirmed). For `check-input`,\n"
+        "warn that the peer composer may still contain the command. Do not submit it. Resume at Phase 1\n"
+        "with the saved design. Do not run the watcher again."
     ),
     "peer-chat-bg": (
         "Resolve `values.state_dir` with `BG --explain`. A Design proposal's reserved checks are\n"
