@@ -1,5 +1,13 @@
 # Changelog
 
+## peer-chat v0.28.0 and peer-chat-bg v0.8.2 - 2026-12-31
+
+- The agterm launcher can start a top-level pair or restore one pane in place. Restore waits for a fresh
+  registration of the selected conversation.
+- Claude and Codex check the destination of each hub feed tag. Claude can register after a plugin reload
+  and get an adopted task's brief with the first user message.
+- The shared startup hook announces the optional feed in interactive agterm sessions only.
+
 ## peer-chat v0.27.1 - 2026-12-30
 
 - Before a build, Claude Code suggestions no longer stall compaction in either pane.

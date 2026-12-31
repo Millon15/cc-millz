@@ -36,7 +36,7 @@ setup() {
     grep -qF 'An optional `--state <path>`' "$PANE/build/SKILL.md"
     grep -qF "is omitted, use the initiator's topic state" "$PANE/build/SKILL.md"
     grep -qF 'coordinator state path in the opening message' "$PANE/build/SKILL.md"
-    grep -qF 'Carry any explicit `--state <path>` in the resume line' "$PANE/build/SKILL.md"
+    awk '{$1=$1; printf "%s ",$0}' "$PANE/build/SKILL.md" | grep -F 'Include any explicit `--state <path>` in the resume line' >/dev/null
 }
 
 @test "design: only the pane skill opens the commentable review page" {

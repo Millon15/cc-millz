@@ -42,7 +42,7 @@ that agent. The refusal leaves the ledger without a delivery claim.
 A topic keeps its delivery method. A ledger without a delivery field uses the original composer.
 `PEER_CHAT_DELIVERY=legacy` selects composer delivery for a new topic.
 
-### Start a pair in a new companion
+### Start a pair in a new session
 
 The caller creates a companion under its project. Wait for a single idle Live shell before running:
 
@@ -50,7 +50,8 @@ The caller creates a companion under its project. Wait for a single idle Live sh
 peer-chat-pair.sh --session SESSION --window WINDOW --cwd PROJECT --topic SLUG
 ```
 
-The launcher splits the companion, starts Claude on the left and embedded Codex on the right, and waits
+Add `--top-level` for a session without a parent. With that flag a companion is refused.
+The launcher splits the session, starts Claude on the left and embedded Codex on the right, and waits
 for both registrations. Optional `--left claude:MODEL` and `--right codex:MODEL` choose the models.
 Exit 2 means preflight refused. Exit 1 means inspect the partial launch before retrying.
 The right pane gets `peer_width` from the project's `.peer-chat.json` (default 32 percent).
@@ -65,6 +66,20 @@ To reopen a closed pair in a new companion, use a fresh topic slug and add eithe
 Both success and partial results include `registered` and `resumed` for each side. Only a registration
 matching the requested ID counts as resumed. Check the lead before sending work to the returned pane IDs.
 For an agent that still runs in a split, use `peer-chat-spawn.sh`.
+
+### Restore one pane
+
+This replaces the selected shell, its screen and any unsent text. A background job may die or keep running.
+Leave the pane alone during the check and restart.
+
+```bash
+peer-chat-pair.sh restore --session SESSION --window WINDOW --pane-id PANE \
+  --harness codex --conversation THREAD --cwd PROJECT
+```
+
+Use `--harness claude` with a Claude session ID. Optional `--config-dir DIR` selects the account.
+The other pane stays untouched. Exit 0 requires a fresh registration matching the requested conversation.
+Exit 2 means the launcher refused before restart. On exit 1 inspect the pane before trying again.
 
 ### Start a build after a long conversation
 
@@ -116,7 +131,7 @@ own configuration.
 | script | `scripts/peer-chat-paste.py` | prepares tracked mail and handles legacy paste recovery |
 | script | `scripts/mailbox-chat.py` | 📬 Run the upstream recipe with the shared Claude reader in `peer_mail.py` |
 | script | `scripts/peer-chat-fresh.sh` | 🪟 Compact the caller and optionally its idle peer before a build |
-| script | `scripts/peer-chat-pair.sh` | 🪟 Start two agents in a fresh Live companion |
+| script | `scripts/peer-chat-pair.sh` | 🪟 Start a fresh Live pair or restore a conversation in one pane |
 | skill | `/peer-chat:design` | 💬 review an immutable proposal in the bundled webrev page and decide whether to build |
 | script | `scripts/peer-chat-review-page.py` | save validated answers to `NN-user-comments-vN.json` and resume an interrupted review with `--wait` |
 | script | `scripts/peer-chat-spawn.sh` | 🪟 open the other pane and start any harness + model; falls back to the other harness when the requested one cannot start (`--fallback`, `--no-fallback`); `--restart` relaunches the peer after an update; `--resume <id|last>` brings back a saved peer session with its context; `--explain` prints the resolved config |
@@ -130,6 +145,12 @@ The Claude reader recognizes anonymous letters with an ID. It calls `hub letter`
 conversation. Only a successful retrieval can pass a Full click to the autopilot plugin loaded
 for this pane. A failed claim leaves the run off. The review launcher also registers open proposal
 pages with `hub page`. Ordinary peer messages work without either companion plugin.
+
+With `hub` on PATH, interactive agterm sessions also learn about `hub feed`, `hub feed --agents` and
+`hub post "text" [--to NAME]...`. A tag waits for Claude to finish its turn or enters the Codex queue.
+Both readers discard tags addressed to a different conversation. A post grants no approval and needs no reply.
+After a plugin reload, Claude re-registers at the next prompt, Stop or idle notification.
+An adopted lead receives its brief with the first user message through the hub or the terminal.
 
 ## Review a proposal
 
@@ -165,11 +186,12 @@ The SessionStart hook then adds one directive to the session's context, in three
 
 - **Text only.** The hook opens no pane. The other pane opens when the skill sends its first message, so a session that never reaches the second tier never gets a peer.
 - **Every SessionStart source.** The directive comes back after resume, clear and compact, because compaction drops it with the loaded skills.
-- **One marker for both plugins.** Its first line is `agterm` (this plugin), `bg` ([peer-chat-bg](../peer-chat-bg/README.md), no agterm needed) or `0`. A missing file, `0` or any other value keeps both hooks silent.
+- **One marker for both plugins.** Its first line is `agterm` (this plugin), `bg` ([peer-chat-bg](../peer-chat-bg/README.md), no agterm needed) or `0`. A missing file, `0` or any other value suppresses both peer-mode directives.
 - **Where the marker lives.** `CLAUDE_CONFIG_DIR` moves it with the rest of `~/.claude`, and a `PEER_CHAT_MODE` shell export overrides it for one run. Do NOT put `PEER_CHAT_MODE` in a settings.json `env` block: that block never reaches hook processes.
 - **Codex approval.** Codex runs a plugin hook only after you approve it, once per machine. Approve the new SessionStart hook when Codex shows it; the approval is stored under `[hooks.state]` in `~/.codex/config.toml`. Until then Codex sessions start without the directive, and Claude Code sessions are not affected.
 
-With the marker on `agterm`, the hook still stays silent in four cases:
+With the marker on `agterm`, four cases suppress the peer-mode directive. The feed hint is independent
+of the marker and also reaches the spawned peer.
 
 | Case | How the hook sees it |
 |------|----------------------|

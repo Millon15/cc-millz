@@ -140,7 +140,7 @@ class Letters(unittest.TestCase):
         self.assertEqual(json.loads(self.tool()), {"hookSpecificOutput": {
             "hookEventName": "PostToolUse", "additionalContext": "a message"}})
         self.assertEqual(["h"], self.acks())
-        self.assertIn(["hub", "letter", "01fa", "--conversation", "old"], self.events)
+        self.assertIn(["hub", "letter", "01fa", "--conversation", "old", "--during-turn"], self.events)
 
     def test_idle_wakes_with_unlabelled_body_and_acks_single_id(self):
         self.mail.pop(0)
@@ -153,7 +153,8 @@ class Letters(unittest.TestCase):
     def test_clear_replaces_the_waiters_conversation(self):
         self.mail.pop(0)
         mail.Reader("s", "l").register(dict(session_id="new", transcript_path="new.jsonl", source="clear"))
-        self.assertIn(["hub", "conversation", "--id", "new", "--transcript", "new.jsonl", "--source", "clear"], self.events)
+        self.assertIn(["hub", "conversation", "--id", "new", "--transcript", "new.jsonl", "--source", "clear",
+                       "--hook", mail.VERSION], self.events)
         self.assertEqual("", self.tool())
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(2, self.reader.loop())
@@ -338,6 +339,15 @@ class Commands(unittest.TestCase):
         self.assertEqual("started", result["state"])
         self.assertEqual("l", result["left"]["pane_id"])
         self.assertEqual(["tree", "tree", "session"], [cmd[0] for cmd in self.calls()[:3]])
+        self.assertEqual(["split", "resize", "restart", "restart"],
+                         [cmd[1] for cmd in self.calls() if cmd[0] == "session"])
+
+    def test_top_level_opt_in_requires_and_accepts_only_a_root(self):
+        self.launch_pair("--top-level", status=2)
+        self.assertEqual(["tree"], [cmd[0] for cmd in self.calls()])
+        del self.node["parent"]
+        result, _ = self.launch_pair("--top-level")
+        self.assertEqual("started", result["state"])
         self.assertEqual(["split", "resize", "restart", "restart"],
                          [cmd[1] for cmd in self.calls() if cmd[0] == "session"])
 

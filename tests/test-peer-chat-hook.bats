@@ -138,6 +138,36 @@ directive() { jq -r '.hookSpecificOutput.additionalContext' <<<"$output"; }
 	[ -z "$output" ]
 }
 
+feed_hook() {
+    printf '%s' '{"hook_event_name":"SessionStart","session_id":"agent","transcript_path":"test.jsonl"}' | /bin/bash "$HOOK" "$1"
+}
+
+@test "agterm feed reaches the right peer with mode off and shares the directive with mode on" {
+    export AGTERM_SESSION_ID=s AGTERM_PANE_ID=p AGTERM_PANE=right
+    printf '#!/bin/bash\nexit 1\n' >"$STUB_BIN/hub"
+    chmod +x "$STUB_BIN/hub"
+    PEER_CHAT_NAME=codex run feed_hook agterm
+    [[ "$(directive)" == "All agents on this Mac share one feed:"*"Reading and answering are optional." ]]
+    mode agterm
+    run feed_hook agterm
+    [[ "$(directive)" == *"Peer mode is ON"*"All agents on this Mac share one feed:"* ]]
+    [ "$(directive | grep -c 'hub feed --agents')" = 1 ]
+    run feed_hook bg
+    [ -z "$output" ]
+}
+
+@test "no feed outside agterm, for a background job or without a transcript" {
+    export AGTERM_SESSION_ID=s AGTERM_PANE_ID=p
+    touch "$STUB_BIN/hub"
+    chmod +x "$STUB_BIN/hub"
+    CLAUDE_JOB_DIR=somewhere run feed_hook agterm
+    [ -z "$output" ]
+    AGTERM_ENABLED=0 run feed_hook agterm
+    [ -z "$output" ]
+    run hook agterm
+    [ -z "$output" ]
+}
+
 @test "an SDK entrypoint stays silent" {
 	mode agterm
 	CLAUDE_CODE_ENTRYPOINT=sdk-cli run hook agterm

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import fcntl
+import functools
 import importlib.util
 import json
 import os
@@ -25,7 +26,10 @@ def load_recipe():
 
 
 recipe = load_recipe()
+VERSION = "0.28.0"
 LETTER = re.compile(r"\[cc ([0-9a-f]{4,16})\]")
+TAG = re.compile(r"\[hub feed ([1-9][0-9]*) for ([A-Za-z0-9][A-Za-z0-9._-]{0,127})\]")
+AUTOMATIC = ("[hub ", "Chat from ", "[agterm mailbox", "<task-notification", "/reload-plugins")
 # The recipe passes labelled mail through unchanged, including on its Codex queue path.
 original_render = recipe.render
 
@@ -55,11 +59,69 @@ def render(message):
 recipe.render = render
 
 
+def addressed_text(message, conversation):
+    body = message["body"]
+    if message.get("from") or not body.startswith("[hub feed "):
+        return render(message)
+    header, _, text = body.partition("\n")
+    tag = TAG.fullmatch(header)
+    if not tag or tag[2] != conversation or not text:
+        return ""
+    return f"[hub feed {tag[1]}]\n{text}"
+
+
+class Courier(recipe.Courier):
+    def __init__(self, sid, pane, transcript=None):
+        super().__init__(sid, pane)
+        self.transcript = transcript
+
+    def register(self, thread, pid):
+        recipe.write_json(self.path, dict(session=self.sid, thread=thread, pid=pid,
+                                          hook=VERSION, transcript=self.transcript))
+
+    def drain(self, reg, codex):
+        identity = f"{self.sid}:{self.pane}"
+        delivered = 0
+        while True:
+            reply = recipe.agtermctl("msg", "read", "--json", "--as", identity)
+            messages = (reply.get("result") or {}).get("messages") or []
+            if not messages:
+                return delivered
+            for message in messages:
+                delivered += self.queue(reg, codex, message)
+                recipe.agtermctl("msg", "ack", "--as", identity, message["id"])
+
+    def queue(self, reg, codex, message):
+        if not recipe.pid_alive(reg.get("pid")):
+            raise recipe.ChatError("Codex exited before delivery")
+        if not message.get("from") and message["body"].startswith("[hub feed "):
+            reg = self.registration()
+            if not reg:
+                return 0
+        text = addressed_text(message, reg["thread"])
+        if not text:
+            return 0
+        result = recipe.run([codex, "queue", "--thread", reg["thread"], "--message", text], timeout=60)
+        if result.returncode:
+            raise recipe.ChatError(f"codex queue failed: {(result.stderr or result.stdout).strip()}")
+        return 1
+
+
+recipe.Courier = Courier
+
+
 def hub(*args):
     try:
         return recipe.run(["hub", *args], timeout=5)
     except (OSError, subprocess.TimeoutExpired, UnicodeError):
         return None
+
+
+def with_option(args, option, *values):
+    result = hub(*args, option, *values)
+    if result and result.returncode == 2 and (result.stderr or "").strip() == f"Unknown option {option}.":
+        return hub(*args)
+    return result
 
 
 def full_script(conversation):
@@ -131,16 +193,42 @@ class Reader(recipe.Waiter):
             fcntl.flock(lock, fcntl.LOCK_EX)
             yield recipe.read_json(self.record) or {}
 
-    def register(self, event):
-        source = event.get("source", "startup")
+    def register(self, event, rejoin=False):
         conversation = event["session_id"]
         with self.delivery() as previous:
-            retry = previous.get("retry", 0) if previous.get("conversation") == conversation else 0
-            recipe.write_json(self.record, dict(session=self.sid, conversation=conversation,
-                                                pid=self.parent, retry=retry))
-            if event.get("transcript_path"):
-                hub("conversation", "--id", conversation, "--transcript", event["transcript_path"],
-                    "--source", source)
+            same = self.current(previous, conversation)
+            if (rejoin and event.get("hook_event_name") in ("Stop", "Notification")
+                    and self.current(previous) and previous.get("hook") == VERSION and not same):
+                return None
+            if rejoin and same and previous.get("hook") == VERSION and previous.get("confirmed"):
+                return True
+            transcript = event.get("transcript_path") or (previous.get("transcript") if same else None)
+            source = "rejoin" if rejoin else event.get("source", "startup")
+            reg = dict(session=self.sid, conversation=conversation, pid=self.parent, hook=VERSION,
+                       transcript=transcript, retry=previous.get("retry", 0) if same else 0)
+            recipe.write_json(self.record, reg)
+            if not transcript:
+                return False
+            result = with_option(["conversation", "--id", conversation, "--transcript", transcript,
+                                  "--source", source], "--hook", VERSION)
+            if not result or result.returncode:
+                return False
+            recipe.write_json(self.record, dict(reg, confirmed=True))
+            return True
+
+    def prompt(self, event):
+        self.mark_busy()
+        if not self.register(event, rejoin=True):
+            return 0
+        prompt = (event.get("prompt") or "").lstrip()
+        if not prompt or prompt.startswith(AUTOMATIC):
+            return 0
+        result = hub("brief", "--conversation", event["session_id"])
+        if result and result.returncode == 0 and result.stdout.strip():
+            print(json.dumps({"hookSpecificOutput": {
+                "hookEventName": "UserPromptSubmit", "additionalContext": result.stdout,
+            }}), flush=True)
+        return 0
 
     def current(self, reg, conversation=None):
         return (reg.get("session") == self.sid and reg.get("pid") == self.parent
@@ -162,10 +250,11 @@ class Reader(recipe.Waiter):
         # A mail wake consumed the previous waiter. The recipe lock still decides who listens.
         return self.serve()
 
-    def letter(self, mid, reg):
+    def letter(self, mid, reg, during_turn):
         if reg.get("retry", 0) > time.time():
             return None
-        result = hub("letter", mid, "--conversation", reg["conversation"])
+        args = ["letter", mid, "--conversation", reg["conversation"]]
+        result = with_option(args, "--during-turn") if during_turn else hub(*args)
         if result and result.returncode == 3:
             return ""
         if result and result.returncode == 0 and result.stdout.strip():
@@ -191,7 +280,8 @@ class Reader(recipe.Waiter):
                 match = None if message.get("from") else LETTER.fullmatch(message["body"])
                 if conversation is not None and not match:
                     continue
-                text = self.letter(match[1], reg) if match else render(message)
+                text = (self.letter(match[1], reg, conversation is not None) if match
+                        else addressed_text(message, reg["conversation"]))
                 if text is None:
                     continue
                 if text:
@@ -212,6 +302,7 @@ class Reader(recipe.Waiter):
             self.mark_busy()
 
     def loop(self):
+        recipe.write_json(self.waiter_path, dict(pid=os.getpid(), parent=self.parent, hook=VERSION))
         retry = 0
         while self.alive():
             try:
@@ -234,7 +325,7 @@ class Reader(recipe.Waiter):
         return 0
 
 
-def claude_hook():
+def claude_hook(brief=False):
     sid = os.getenv("AGTERM_SESSION_ID")
     pane = os.getenv("AGTERM_PANE_ID")
     if not sid or not pane or os.getenv("CLAUDE_CODE_ENTRYPOINT") != "cli" or os.getenv("CLAUDE_JOB_DIR"):
@@ -246,18 +337,24 @@ def claude_hook():
     reader = Reader(sid, pane)
     try:
         conversation = event["session_id"]
+        if brief:
+            return reader.prompt(event) if name == "UserPromptSubmit" else 0
         if name == "PostToolUse":
             return reader.after_tool(conversation)
         if name == "Interrupt":
             return reader.interrupt(conversation)
         if name == "SessionStart":
             reader.register(event)
-        if name in ("SessionStart", "Stop"):
             return reader.run(name, event.get("source", ""))
         if name == "UserPromptSubmit":
             reader.run(name, "")
-        if name in ("UserPromptSubmit", "PreToolUse") or (
-                name == "Notification" and event.get("notification_type") == "idle_prompt"):
+        idle = name == "Notification" and event.get("notification_type") == "idle_prompt"
+        if name in ("UserPromptSubmit", "Stop") or idle:
+            if reader.register(event, rejoin=True) is None:
+                return 0
+        if name == "Stop":
+            return reader.run(name, "")
+        if name in ("UserPromptSubmit", "PreToolUse") or idle:
             return reader.ensure_waiter(conversation)
     except (OSError, recipe.ChatError, KeyError, ValueError, subprocess.SubprocessError) as error:
         reader.log(str(error))
@@ -266,9 +363,22 @@ def claude_hook():
 
 def main():
     args = sys.argv[1:]
+    if args == ["claude-brief"]:
+        return claude_hook(brief=True)
     if args == ["hook"]:
         args = ["claude-hook" if os.getenv("CLAUDE_CODE_ENTRYPOINT") == "cli" else "codex-hook"]
     # Codex startup launches a detached 'deliver' process. Use this adapter there too.
     recipe.__file__ = str(Path(__file__).with_name("mailbox-chat.py"))
     recipe.claude_hook = claude_hook
-    return recipe.main(args)
+    if args != ["codex-hook"]:
+        return recipe.main(args)
+    # Both the recipe's startup checks and our registration need the single stdin event.
+    read = recipe.hook_event
+    event = read()
+    recipe.hook_event = lambda: event
+    recipe.Courier = functools.partial(Courier, transcript=event.get("transcript_path"))
+    try:
+        return recipe.main(args)
+    finally:
+        recipe.hook_event = read
+        recipe.Courier = Courier

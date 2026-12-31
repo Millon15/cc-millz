@@ -55,6 +55,11 @@
             "timeout": 2000000,
             "asyncRewake": true,
             "rewakeSummary": "chat received"
+          },
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/mailbox-chat.py\" claude-brief",
+            "timeout": 17
           }
         ]
       }
