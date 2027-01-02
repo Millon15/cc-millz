@@ -27,6 +27,7 @@ class Letters(unittest.TestCase):
         self.enterContext(patch.object(mail.recipe, "STATE_DIR", folder.name))
         self.enterContext(patch.dict(os.environ, AGTERM_SESSION_ID="s", AGTERM_PANE_ID="l",
                                     CLAUDE_CODE_ENTRYPOINT="cli", CLAUDE_JOB_DIR=""))
+        self.codex = self.enterContext(patch.object(mail.recipe, "find_codex_pid", return_value=None))
         self.reader = mail.Reader("s", "l")
         self.mail = [dict(id="p", body="Chat from codex: later", to="s:l", **{"from": "s:r"}),
                      dict(id="h", body="[cc 01fa]")]
@@ -63,6 +64,25 @@ class Letters(unittest.TestCase):
         event = dict(hook_event_name=name, session_id=session, **fields)
         with patch("sys.stdin", io.StringIO(json.dumps(event))):
             return mail.claude_hook()
+
+    def test_codex_with_claudes_environment_never_takes_the_panes_mail(self):
+        self.codex.return_value = 42
+        record = mail.recipe.read_json(self.reader.record)
+        with patch.object(mail.Reader, "serve") as serve, patch.object(mail.Reader, "run") as run:
+            for name in ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop"):
+                self.assertEqual(0, self.hook(name, session="codex-thread", transcript_path="t.jsonl"))
+            serve.assert_not_called()
+            run.assert_not_called()
+        self.assertEqual(record, mail.recipe.read_json(self.reader.record))
+        self.assertEqual([], self.events)
+
+    def test_start_hook_follows_the_process_and_not_the_inherited_environment(self):
+        for pid, expected in ((None, ["claude-hook"]), (42, ["codex-hook"])):
+            self.codex.return_value = pid
+            with self.subTest(pid=pid), patch.object(mail.recipe, "main", return_value=0) as main, \
+                    patch.object(sys, "argv", ["mailbox-chat.py", "hook"]), patch("sys.stdin", io.StringIO("{}")):
+                mail.main()
+                main.assert_called_once_with(expected)
 
     def test_interrupt_releases_existing_reader_without_waking_itself(self):
         with patch.object(mail.Reader, "serve") as serve:

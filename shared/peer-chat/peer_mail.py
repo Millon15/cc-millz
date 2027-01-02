@@ -26,7 +26,7 @@ def load_recipe():
 
 
 recipe = load_recipe()
-VERSION = "0.28.0"
+VERSION = "0.28.1"
 LETTER = re.compile(r"\[cc ([0-9a-f]{4,16})\]")
 TAG = re.compile(r"\[hub feed ([1-9][0-9]*) for ([A-Za-z0-9][A-Za-z0-9._-]{0,127})\]")
 AUTOMATIC = ("[hub ", "Chat from ", "[agterm mailbox", "<task-notification", "/reload-plugins")
@@ -325,10 +325,20 @@ class Reader(recipe.Waiter):
         return 0
 
 
+def runs_in_claude():
+    """A `codex exec` started by Claude inherits CLAUDE_CODE_ENTRYPOINT, so the process decides."""
+    if os.getenv("CLAUDE_CODE_ENTRYPOINT") != "cli":
+        return False
+    try:
+        return recipe.find_codex_pid(os.getppid()) is None
+    except (OSError, recipe.ChatError, subprocess.SubprocessError):
+        return True
+
+
 def claude_hook(brief=False):
     sid = os.getenv("AGTERM_SESSION_ID")
     pane = os.getenv("AGTERM_PANE_ID")
-    if not sid or not pane or os.getenv("CLAUDE_CODE_ENTRYPOINT") != "cli" or os.getenv("CLAUDE_JOB_DIR"):
+    if not sid or not pane or os.getenv("CLAUDE_JOB_DIR") or not runs_in_claude():
         return 0
     event = recipe.hook_event()
     name = event.get("hook_event_name")
@@ -366,7 +376,7 @@ def main():
     if args == ["claude-brief"]:
         return claude_hook(brief=True)
     if args == ["hook"]:
-        args = ["claude-hook" if os.getenv("CLAUDE_CODE_ENTRYPOINT") == "cli" else "codex-hook"]
+        args = ["claude-hook" if runs_in_claude() else "codex-hook"]
     # Codex startup launches a detached 'deliver' process. Use this adapter there too.
     recipe.__file__ = str(Path(__file__).with_name("mailbox-chat.py"))
     recipe.claude_hook = claude_hook

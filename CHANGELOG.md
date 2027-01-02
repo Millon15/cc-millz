@@ -1,5 +1,10 @@
 # Changelog
 
+## peer-chat v0.28.1 - 2027-01-01
+
+- A `codex exec` that Claude starts in an agterm pane no longer hangs at its start, and it no longer takes the
+  pane's mail. It inherits Claude's environment, so the mail hook now looks at the process it runs in.
+
 ## peer-chat v0.28.0 and peer-chat-bg v0.8.2 - 2026-12-31
 
 - The agterm launcher can start a top-level pair or restore one pane in place. Restore waits for a fresh

@@ -31,6 +31,7 @@ class Fixture(unittest.TestCase):
         self.enterContext(patch.object(mail.recipe, "STATE_DIR", str(self.root)))
         self.enterContext(patch.dict(os.environ, AGTERM_SESSION_ID="s", AGTERM_PANE_ID="p",
                                     CLAUDE_CODE_ENTRYPOINT="cli", CLAUDE_JOB_DIR=""))
+        self.enterContext(patch.object(mail.recipe, "find_codex_pid", return_value=None))
         self.hub = self.enterContext(patch.object(mail, "hub", return_value=reply()))
         self.reader = mail.Reader("s", "p")
         self.event = dict(session_id="B", transcript_path="B.jsonl")
